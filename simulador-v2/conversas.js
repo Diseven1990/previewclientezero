@@ -1,0 +1,250 @@
+const root = document.getElementById("app");
+let showList = false;
+let lastView = "";
+let gallery = null;
+let briefing = false;
+let replyTimer = null;
+const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>${label}</button>`;
+const brand = '<b class="brand"><i aria-hidden="true">↗</i> Cliente Zero</b>';
+const eyebrow = str => `<small class="eyebrow">${str}</small>`;
+function welcome() {
+  return `<div class="welcome"><header>${brand}<small>Marketing Digital</small></header><div class="launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission"><span><b>3</b> clientes</span><span><b>5</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><button class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
+}
+function mood(c) {
+  const score=(c.trust+c.patience)/2;
+  if(c.status==="lost") return ["😞","Confiança perdida"];
+  return score>=75?["😄","Confiante"]:score>=55?["🙂","Interessado"]:score>=35?["🤔","Com dúvidas"]:["😟","Preocupado"];
+}
+function portrait(c) {return `<div class="portrait">${clientAvatar(c)}<i aria-hidden="true">${mood(c)[0]}</i></div>`;}
+function scenarioSets(c) {
+  const opts=proposalOptionsFor(c);
+  const sets=["Plano de campanha","Projeto à medida","Entrega expressa"].map((title,i)=>{
+    const parts={};
+    for(const group of ["scope","deadline","price","revisions"]) {
+      const correct=i===0 || (i===1 && ["scope","revisions"].includes(group));
+      parts[group]=opts[group].findIndex(p=>p.correct===correct);
+    }
+    return {title,parts,terms:Object.entries(parts).map(([k,v])=>opts[k][v].text)};
+  });
+  const n=stableHash(c.id)%3;
+  return [...sets.slice(n),...sets.slice(0,n)];
+}
+function decision(c) {
+  const event=state.currentEvent?.clientId===c.id?state.currentEvent:null;
+  const opt=(items,act)=>items.map((o,i)=>action(act,esc(o.label),`data-i="${i}"`)).join("");
+  if(event)return eyebrow("IMPREVISTO · A SUA RESPOSTA")+opt(event.choices||eventTemplates[event.eventIndex].choices,"event");
+  if(c.pending)return "<small>A aguardar resposta do cliente.</small>";
+  if(c.status==="active"&&c.waitingSince) {
+    if(c.node===c.nodes.length-1)return action("open-deal","Preparar proposta →");
+    return eyebrow("ESCOLHA A SUA RESPOSTA")+opt(c.nodes[c.node].choices,"choice");
+  }
+  if(c.status==="won"){
+    const missing=clientDocuments(c).filter(x=>!x.ready);
+    if(missing.length) return eyebrow("MATERIAL PARA A ENTREGA")+missing.map(x=>x.requestStatus==="waiting"?action("wait","Aguardar · "+x.title):action("material","Pedir "+x.title.toLowerCase(),`data-key="${x.key}"`)).join("");
+    if(c.contentDelivery?.status==="waiting")return "<small>A aguardar aprovação do conteúdo.</small>";
+    if(c.contentDelivery?.status==="reviewed") return c.contentDelivery.score==="strong"?"<strong>✓ Conteúdo aprovado</strong>":action("retry","Rever propostas de conteúdo");
+    const ch=contentChallengeFor(c);
+    return eyebrow(esc(ch.mode.format)) + `<strong>${esc(ch.brief.goal)}</strong><small>${esc(ch.brief.audience)} · ${esc(ch.brief.action)}</small>` +
+      action("gallery", `<span class="filmstrip" aria-hidden="true">${ch.options.map(o=>contentImage(c,o)).join("")}</span><span>Ver as ${ch.options.length} propostas →</span>`, 'class="open-gallery"');
+  }
+  return `<strong>${esc(clientTone(c).label)}</strong>`;
+}
+function contentImage(client, option) {
+  const pack = contentVisualPack(client).replace("pack-", "content-");
+  return `<span class="content-image" role="img" aria-label="${esc(option.visual)}" style="background-image:url(assets/${pack}.webp);background-position:${option.imageSlot * 50}% center"></span>`;
+}
+
+function sentContent(client, message) {
+  if (!Number.isInteger(message.contentOption)) return "";
+  const option = contentChallengeFor(client).options[message.contentOption];
+  return option ? `<div class="sent-content">${contentImage(client,option)}<b>${esc(option.title)}</b></div>` : "";
+}
+
+function contentGallery(client) {
+  const {options, mode, brief} = contentChallengeFor(client);
+  const option = options[gallery.index];
+  return `<section class="gallery page" aria-label="Carrossel de propostas">
+    ${action("gallery-back","‹ Voltar à conversa")}
+    ${eyebrow(esc(mode.format))}<h1>${esc(brief.goal)}</h1>
+    <div class="gallery-layout"><div class="gallery-photo">${contentImage(client,option)}</div>
+    <div class="gallery-copy"><div class="pager">
+    ${action("previous","‹",'aria-label="Proposta anterior" aria-describedby="slide-position slide-title"')}
+    <span id="slide-position">Proposta ${gallery.index+1} de ${options.length}</span>
+    ${action("next","›",'aria-label="Proposta seguinte" aria-describedby="slide-position slide-title"')}</div>
+    <h2 id="slide-title">${esc(option.title)}</h2><p>${esc(option.caption)}</p>
+    ${action("content","Escolher e enviar",'class="primary"')}</div></div></section>`;
+}
+
+function moveSlide(step) {
+  if (!gallery) return;
+  const count = contentChallengeFor(getClient(gallery.id)).options.length;
+  gallery.index = (gallery.index + step + count) % count;
+  render();
+}
+
+function outcomeScreen(outcome) {
+  const client = getClient(outcome.id);
+  const labels = {won:["Negócio fechado!","🤝"],lost:["Cliente perdido","😞"],"not-closed":["A proposta foi recusada","😕"],declined:["Oportunidade recusada","😔"]};
+  const [label, emoji] = labels[outcome.status];
+  const won = outcome.status === "won";
+  const confetti = won ? `<div class="confetti" aria-hidden="true">${Array.from({length:16}, (_, index) => {
+    const left = 4 + index * 6;
+    const delay = index * 73 % 290;
+    const tilt = index * 47 % 150 - 75;
+    return `<span style="left:${left}%;--delay:${delay}ms;--tilt:${tilt}deg"></span>`;
+  }).join("")}</div>` : "";
+  return `<section class="page outcome${won ? " outcome-won" : ""}">${confetti}<div class="portrait">${clientAvatar(client)}<i aria-hidden="true">${emoji}</i></div>
+    ${eyebrow(esc(client.company))}<h1>${label}</h1><strong>${esc(client.person)}</strong>
+    <p class="bubble">${esc(outcome.text)}</p>${action("dismiss-outcome","Continuar →",'class="primary"')}</section>`;
+}
+function negotiation(c) {
+  const reaction=state.dealReaction?.id===c.id?state.dealReaction:null;
+  return `<section class="page detail">${portrait(c)}${eyebrow(esc(c.company))}<h1>${reaction?"Resposta de "+esc(c.person.split(" ")[0]):"Que proposta pretende enviar?"}</h1>${reaction?`<p class="bubble">${esc(reaction.text)}</p>${action("close-deal","Voltar à conversa →",'class="primary"')}`:`<p>${esc(c.nodes.at(-1).text)}</p><div class="scenarios">${scenarioSets(c).map((s,i)=>action("deal",`<b>${s.title}</b><span>${esc(s.terms[0])}</span><small>${esc(s.terms.slice(1).join(" · "))}</small>`,`data-i="${i}"`)).join("")}</div>${action("later","Voltar à conversa")}`}</section>`;
+}
+function typingIndicator(client) {
+  if (!client) return "";
+  const waitingForMaterial = Object.values(client.materialRequests || {})
+    .some(request => request.status === "waiting");
+  if (!client.pending && !waitingForMaterial) return "";
+  return `<div class="bubble typing" role="status"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(client.person.split(" ")[0])} está a escrever…</span></div>`;
+}
+
+function conversationRow(client, selectedId) {
+  const latest = client.messages.at(-1);
+  const unread = client.unread && client.id !== selectedId;
+  const preview = latest ? (latest.who === "player" ? "Você: " : "") + latest.text : client.subject;
+  const time = latest ? `<time>${formatClock(latest.minute)}</time>` : "";
+  const dot = unread ? '<em aria-label="Mensagem por ler">●</em>' : "";
+  return action("select", `${clientAvatar(client)}<span class="row-copy"><b>${esc(client.person)}</b>
+    <small class="row-company">${esc(client.company)}</small><span class="snippet">${esc(preview)}</span></span>
+    <span class="row-meta">${time}${dot}</span>`, `data-id="${client.id}" aria-current="${client.id===selectedId}"`);
+}
+
+function clientBrief(c) {
+  const data=contentChallengeFor(c).brief, stage=c.status==="won"?99:c.node;
+  const field=(label,value,shown)=>`<div><small>${label}</small><b>${shown?esc(String(value||"Por confirmar")):"Por descobrir"}</b></div>`;
+  return `<section class="brief-overlay" role="dialog" aria-modal="true" aria-label="Ficha do cliente"><div class="brief-card">${action("brief-close","Fechar",'class="brief-close"')}${portrait(c)}<h2>${esc(c.person)}</h2><small>${esc(c.company)}</small><div class="brief-fields">${field("Objetivo",c.subject,true)}${field("Público-alvo",data.audience,stage>=2)}${field("Investimento",c.budget||data.budget,stage>=3)}${field("Ação esperada",data.action,stage>=3)}${field("Estado",clientTone(c).label,true)}</div></div></section>`;
+}
+function inbox(c) {
+  const contacts=visibleClients();
+  const title=c?esc(c.person):"Conversas";
+  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}<span>Dia ${state.day}/${state.config.totalDays} · ${formatClock()}</span><div class="day-progress" aria-label="Dia ${state.day} de ${state.config.totalDays}">${Array.from({length:state.config.totalDays},(_,i)=>`<i class="${i<state.day?"done":""}"></i>`).join("")}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div><h2>${title}</h2><small>${c?esc(c.company)+" · "+mood(c)[1]:"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c)+"<span>Ficha</span>",'class="brief-button" aria-label="Abrir ficha do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>`).join(""):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
+}
+function render() {
+  clearTimeout(replyTimer);
+  const c=state && (getClient()||visibleClients()[0]);
+  if(c && state.selected!==c.id) state.selected=c.id;
+  let view="chat", html;
+  if(!state){view="welcome"; html=welcome();}
+  else if(state.outcomes?.length){view="outcome-"+state.outcomes[0].id;html=outcomeScreen(state.outcomes[0]);}
+  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1><div class="report-metrics"><div><b>${won}/${state.clients.length}</b><small>Clientes conquistados</small></div><div><b>${evaluated?Math.round(100*state.decisionHistory.filter(x=>x.isBest).length/evaluated)+"%":"—"}</b><small>Decisões alinhadas</small></div></div><h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
+  else if(state.dayReview){view="review";html=`<section class="page">${eyebrow("FECHO DO DIA "+state.dayReview.day)}<h1>Dia concluído.</h1><p>${esc(state.dayReview.items[0]?.lesson|| (state.dayReview.activityCount?"Respondeste aos teus clientes.":"Hoje não enviaste respostas."))}</p>${action("review","Continuar →",'class="primary"')}</section>`;}
+  else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
+  else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
+  else html=inbox(c);
+  const prior=document.activeElement?.dataset.act;
+  root.innerHTML=html;
+  if(view==="chat"){
+    const sc=document.getElementById("thread"), choices=document.getElementById("choices");
+    sc.scrollTop=sc.scrollHeight;
+    if(prior && !showList && !briefing) choices.focus({preventScroll:true});
+    if(briefing)root.querySelector(".brief-close")?.focus({preventScroll:true});
+    if(showList) root.querySelector('nav [aria-current="true"]')?.focus({preventScroll:true});
+  }else if(lastView!==view){const h=root.querySelector("h1");h.tabIndex=-1;h.focus({preventScroll:true});}
+  if(view==="gallery" && lastView===view){
+    root.querySelector(`[data-act="${["previous","next"].includes(prior)?prior:"next"}"]`).focus({preventScroll:true});
+  }
+  lastView=view;
+  if(view==="chat" && c?.pending && !showList && !briefing && !pendingActionCount() && c.pending.at <= stamp(state.day,END_MINUTE)) {
+    replyTimer=setTimeout(()=>{if(!state?.finished && c.pending && !pendingActionCount())advanceTime();},850);
+  }
+}
+root.addEventListener("submit",e=>{
+  e.preventDefault(); const form=new FormData(e.target);
+  selectedDifficulty="professional";sessionStore.setItem(DIFFICULTY_KEY,selectedDifficulty);
+  newGame("quick"); advanceTime();
+});
+root.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;
+  if(!state)return;
+  const c=getClient(), i=Number(b.dataset.i);
+  switch(b.dataset.act){
+    case "list":briefing=false;showList=true;return render();
+    case "brief":briefing=true;return render();
+    case "brief-close":briefing=false;return render();
+    case "select":briefing=false;showList=false;return selectClient(b.dataset.id);
+    case "choice":return choose(i);
+    case "event":return chooseEvent(i);
+    case "wait":{
+      const due=c?.pending?.at || Math.min(...Object.values(c?.materialRequests || {}).filter(m=>m.status==="waiting").map(m=>m.at),Infinity);
+      do { advanceTime(); } while(Number.isFinite(due) && !state.finished && nowStamp()<due && !state.currentEvent);
+      return;
+    }
+    case "advance":{
+      const other=visibleClients().find(x=>x.id!==c?.id && x.unread && !x.pending && (x.status==="active" || x.status==="won"));
+      if(other){showList=false;return selectClient(other.id);}
+      if(!pendingActionCount()){
+        const upcoming=state.clients.flatMap(x=>[x.status==="not-arrived"?x.arrivalAt:Infinity,x.pending?.at??Infinity,...Object.values(x.materialRequests||{}).filter(m=>m.status==="waiting").map(m=>m.at)]).filter(at=>at>nowStamp());
+        const due=Math.min(...upcoming);
+        if(due>stamp(state.day,END_MINUTE))return endDay();
+        addMinutes(Math.max(1,due-nowStamp()));save();return render();
+      }
+      return advanceTime();
+    }
+    case "end":return endDay();
+    case "review":return closeDayReview();
+    case "material":return requestClientMaterial(c.id,b.dataset.key);
+    case "gallery":gallery={id:c.id,index:0};return render();
+    case "previous":return moveSlide(-1);
+    case "next":return moveSlide(1);
+    case "gallery-back":gallery=null;return render();
+    case "content":
+      if(!gallery || gallery.id!==c.id)return;
+      c.contentDelivery.selectedIndex=gallery.index;
+      c.contentDelivery.contentDraft=null;
+      gallery=null;
+      return sendContent(c.id);
+    case "dismiss-outcome":{
+      const outcome=state.outcomes.shift();
+      showList=false;
+      if(state.dealReaction?.id===outcome.id)state.dealReaction=null;
+      return selectClient(outcome.id);
+    }
+    case "retry":return retryContent(c.id);
+    case "later":state.deferredDeal=c.id;save();return render();
+    case "open-deal":state.deferredDeal=null;save();return render();
+    case "deal":{
+      Object.assign(commercialProposalDraft(c),scenarioSets(c)[i].parts);
+      sendCommercialProposal(c.id);
+      state.deferredDeal=c.id;
+      save();return render();
+    }
+    case "close-deal":state.dealReaction=null;state.deferredDeal=c.id;save();return render();
+    case "practice":startPractice(reportSkillSummary().improvements[0].key);return advanceTime();
+    case "report":return downloadProfessionalReport();
+    case "reset":showList=false;briefing=false;gallery=null;return resetGame();
+  }
+});
+let swipeStart=null;
+root.addEventListener("pointerdown",e=>{
+  swipeStart=gallery && e.target.closest(".gallery-photo") ? {x:e.clientX,y:e.clientY,id:e.pointerId} : null;
+  if(swipeStart)e.target.setPointerCapture(e.pointerId);
+});
+root.addEventListener("pointercancel",()=>{swipeStart=null;});
+root.addEventListener("pointerup",e=>{
+  const start=swipeStart;
+  swipeStart=null;
+  if(!start || start.id!==e.pointerId || !gallery)return;
+  const dx=e.clientX-start.x;
+  if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(e.clientY-start.y))moveSlide(dx<0?1:-1);
+});
+root.addEventListener("keydown",e=>{
+  if(briefing && e.key==="Escape"){briefing=false;render();return;}
+  if(!gallery || !["ArrowLeft","ArrowRight","Escape"].includes(e.key))return;
+  e.preventDefault();
+  if(e.key==="Escape"){gallery=null;render();}
+  else moveSlide(e.key==="ArrowLeft"?-1:1);
+});
+state=loadSaved();
+if(state)deliverTimeline();
+render();

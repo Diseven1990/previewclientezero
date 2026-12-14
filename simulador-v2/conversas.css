@@ -195,3 +195,21 @@ html,body,#app{width:100%;height:100%;margin:0;min-width:0}body{overflow:hidden}
 .modern-launch .mission{margin-top:10px;padding:7px 0}
 .modern-launch section>small{margin-top:10px}
 }
+
+/* Portrait is a fixed square, never a growing flex child. */
+.contact>.portrait{flex:0 0 50px;width:50px;height:50px;min-width:50px;max-width:50px;aspect-ratio:1/1}
+.contact>.portrait .avatar{width:100%;height:100%;aspect-ratio:1/1}
+.contact>.portrait .generated-photo{background-size:500% 500%;width:100%;height:100%}
+.contact>.contact-identity{flex:1 1 0;min-width:0;overflow:hidden}
+.contact-identity h2,.contact-identity small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.bar-actions>span{font-size:.8rem;color:#e0efe7;white-space:nowrap}
+.restart-button{font-size:.76rem;color:#e9f9f0;background:#23493d;border:1px solid #527267;min-height:36px;padding:5px 9px;white-space:nowrap;border-radius:8px}
+.restart-button:hover{background:#36624f;color:white;border-color:#8daf9c}.restart-button>span{font-size:1rem;margin-right:3px}
+.restart-overlay{position:fixed;inset:0;background:#10241db8;z-index:20;display:grid;place-items:center;padding:14px}
+.restart-card{width:min(100%,385px);background:white;color:#15382f;padding:20px;border-radius:14px;box-shadow:0 14px 40px #0003}
+.restart-card h2{font-size:1.25rem;line-height:1.2;margin-bottom:8px}
+.restart-card p{font-size:.92rem;color:#4b6157}
+.restart-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.restart-actions button{min-height:44px}
+@media(max-width:690px){.contact>.portrait{flex:0 0 40px;width:40px;height:40px;min-width:40px;max-width:40px}.bar-actions{gap:5px}.bar-actions>span{font-size:.72rem}.restart-button{padding:4px 6px;font-size:.7rem}}
+@media(max-width:360px){.bar-actions{flex:1;justify-content:space-between}.bar .brand{font-size:15px}}

@@ -3,6 +3,7 @@ let showList = false;
 let lastView = "";
 let gallery = null;
 let briefing = false;
+let restarting = false;
 let replyTimer = null;
 const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>${label}</button>`;
 const brand = '<b class="brand"><i aria-hidden="true">↗</i> Cliente Zero</b>';
@@ -142,7 +143,7 @@ function clientBrief(c) {
 function inbox(c) {
   const contacts=visibleClients();
   const title=c?esc(c.person):"Conversas";
-  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}<span>Dia ${state.day}/${state.config.totalDays} · ${formatClock()}</span><div class="day-progress" aria-label="Dia ${state.day} de ${state.config.totalDays}">${Array.from({length:state.config.totalDays},(_,i)=>`<i class="${i<state.day?"done":""}"></i>`).join("")}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div><h2>${title}</h2><small>${c?esc(c.company)+" · "+mood(c)[1]:"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c)+"<span>Ficha</span>",'class="brief-button" aria-label="Abrir ficha do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>`).join(""):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
+  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}<div class="bar-actions"><span>Dia ${state.day}/${state.config.totalDays} · ${formatClock()}</span>${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div><div class="day-progress" aria-label="Dia ${state.day} de ${state.config.totalDays}">${Array.from({length:state.config.totalDays},(_,i)=>`<i class="${i<state.day?"done":""}"></i>`).join("")}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+mood(c)[1]:"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c)+"<span>Ficha</span>",'class="brief-button" aria-label="Abrir ficha do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>`).join(""):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
 }
 function render() {
   clearTimeout(replyTimer);
@@ -157,6 +158,7 @@ function render() {
   else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
   else html=inbox(c);
   const prior=document.activeElement?.dataset.act;
+  if(restarting && state) html+=`<section class="restart-overlay" role="dialog" aria-modal="true" aria-labelledby="restart-title"><div class="restart-card"><h2 id="restart-title">Recomeçar a simulação?</h2><p>O progresso desta sessão será perdido. Poderá escolher um nível e iniciar uma nova simulação.</p><div class="restart-actions">${action("restart-cancel","Cancelar")}${action("restart-confirm","Recomeçar",'class="primary"')}</div></div></section>`;
   root.innerHTML=html;
   if(view==="chat"){
     const sc=document.getElementById("thread"), choices=document.getElementById("choices");
@@ -169,7 +171,8 @@ function render() {
     root.querySelector(`[data-act="${["previous","next"].includes(prior)?prior:"next"}"]`).focus({preventScroll:true});
   }
   lastView=view;
-  if(view==="chat" && c?.pending && !showList && !briefing && !pendingActionCount() && c.pending.at <= stamp(state.day,END_MINUTE)) {
+  if(restarting)root.querySelector('[data-act="restart-cancel"]')?.focus({preventScroll:true});
+  if(view==="chat" && c?.pending && !showList && !briefing && !restarting && !pendingActionCount() && c.pending.at <= stamp(state.day,END_MINUTE)) {
     replyTimer=setTimeout(()=>{if(!state?.finished && c.pending && !pendingActionCount())advanceTime();},850);
   }
 }
@@ -184,6 +187,9 @@ root.addEventListener("click",e=>{
   if(!state)return;
   const c=getClient(), i=Number(b.dataset.i);
   switch(b.dataset.act){
+    case "restart":restarting=true;return render();
+    case "restart-cancel":restarting=false;return render();
+    case "restart-confirm":restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
     case "list":briefing=false;showList=true;return render();
     case "brief":briefing=true;return render();
     case "brief-close":briefing=false;return render();
@@ -237,7 +243,7 @@ root.addEventListener("click",e=>{
     case "close-deal":state.dealReaction=null;state.deferredDeal=c.id;save();return render();
     case "practice":startPractice(reportSkillSummary().improvements[0].key);return advanceTime();
     case "report":return downloadProfessionalReport();
-    case "reset":showList=false;briefing=false;gallery=null;return resetGame();
+    case "reset":restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
   }
 });
 let swipeStart=null;
@@ -254,6 +260,7 @@ root.addEventListener("pointerup",e=>{
   if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(e.clientY-start.y))moveSlide(dx<0?1:-1);
 });
 root.addEventListener("keydown",e=>{
+  if(restarting && e.key==="Escape"){restarting=false;render();return;}
   if(briefing && e.key==="Escape"){briefing=false;render();return;}
   if(!gallery || !["ArrowLeft","ArrowRight","Escape"].includes(e.key))return;
   e.preventDefault();

@@ -8,7 +8,12 @@ const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>$
 const brand = '<b class="brand"><i aria-hidden="true">↗</i> Cliente Zero</b>';
 const eyebrow = str => `<small class="eyebrow">${str}</small>`;
 function welcome() {
-  return `<div class="welcome"><header>${brand}<small>Marketing Digital</small></header><div class="launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission"><span><b>3</b> clientes</span><span><b>5</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><button class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
+  const levels=[
+    {key:"guided",name:"Orientado",tag:"Aprender",description:"Mais contexto e clientes mais pacientes.",icon:'<path d="M3 5c3-2 6-2 9 0v15c-3-2-6-2-9 0zM21 5c-3-2-6-2-9 0v15c3-2 6-2 9 0z"/>'},
+    {key:"professional",name:"Profissional",tag:"Recomendado",description:"Equilíbrio entre autonomia e pressão real.",icon:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/>'},
+    {key:"challenge",name:"Desafiador",tag:"Avançado",description:"Mais imprevistos e menor margem para erros.",icon:'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>'}
+  ];
+  return `<div class="welcome"><header>${brand}<small>Marketing Digital</small></header><div class="launch modern-launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission"><span><b>3</b> clientes</span><span><b>5</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><fieldset class="levels"><legend>Escolha o nível de dificuldade</legend><div class="level-grid">${levels.map(l=>`<label class="level-option"><input type="radio" name="level" value="${l.key}" ${selectedDifficulty===l.key?"checked":""} required><span class="level-surface"><span class="level-top"><span class="level-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${l.icon}</svg></span><span class="level-check" aria-hidden="true"></span></span><strong>${l.name}</strong><span class="level-tag">${l.tag}</span><span class="level-description">${l.description}</span></span></label>`).join("")}</div></fieldset><button type="submit" class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
 }
 function mood(c) {
   const score=(c.trust+c.patience)/2;
@@ -170,8 +175,9 @@ function render() {
 }
 root.addEventListener("submit",e=>{
   e.preventDefault(); const form=new FormData(e.target);
-  selectedDifficulty="professional";sessionStore.setItem(DIFFICULTY_KEY,selectedDifficulty);
-  newGame("quick"); advanceTime();
+  const level=form.get("level");
+  selectedDifficulty=Object.hasOwn(difficultyProfiles,level)?level:"professional";sessionStore.setItem(DIFFICULTY_KEY,selectedDifficulty);
+  newGame("quick",selectedDifficulty); advanceTime();
 });
 root.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(!b)return;

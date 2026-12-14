@@ -29,7 +29,7 @@ let selectedDifficulty = typeof sessionStore !== "undefined" && ["guided", "prof
 const difficultyProfiles = {
   guided: { label:"Orientado", eventChance:-.18, patience:8, negativeFactor:.72, cue:"Mais contexto e clientes mais pacientes." },
   professional: { label:"Profissional", eventChance:0, patience:0, negativeFactor:1, cue:"Equilíbrio entre autonomia e pressão real." },
-  challenge: { label:"Desafio", eventChance:.2, patience:-8, negativeFactor:1.25, cue:"Mais imprevistos e menor margem para erros." }
+  challenge: { label:"Desafiador", eventChance:.2, patience:-8, negativeFactor:1.25, cue:"Mais imprevistos e menor margem para erros." }
 };
 
 function playSystemSound(kind = "notification") {

@@ -213,3 +213,12 @@ html,body,#app{width:100%;height:100%;margin:0;min-width:0}body{overflow:hidden}
 .restart-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.restart-actions button{min-height:44px}
 @media(max-width:690px){.contact>.portrait{flex:0 0 40px;width:40px;height:40px;min-width:40px;max-width:40px}.bar-actions{gap:5px}.bar-actions>span{font-size:.72rem}.restart-button{padding:4px 6px;font-size:.7rem}}
 @media(max-width:360px){.bar-actions{flex:1;justify-content:space-between}.bar .brand{font-size:15px}}
+
+/* Persistent, compact outcome markers in client list and conversation history. */
+.conversation-outcome{display:inline-flex;align-items:center;gap:4px;width:max-content;max-width:100%;padding:3px 7px;border-radius:5px;font-size:.72rem;font-weight:750;line-height:1.25;white-space:normal}
+.conversation-outcome.success{background:#dcefe3;color:#17623f}
+.conversation-outcome.danger{background:#f6e3e4;color:#962e37}
+.conversation-outcome.neutral{background:#e5eae7;color:#4d6156}
+.row-copy .conversation-outcome{margin:3px 0 0}
+.outcome-marker{display:flex;justify-content:center;margin:12px 0 14px}
+.conversation-outcome.history{padding:6px 12px;font-size:.83rem;border-radius:20px}

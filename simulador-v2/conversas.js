@@ -14,7 +14,7 @@ function welcome() {
     {key:"professional",name:"Profissional",tag:"Recomendado",description:"Equilíbrio entre autonomia e pressão real.",icon:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/>'},
     {key:"challenge",name:"Desafiador",tag:"Avançado",description:"Mais imprevistos e menor margem para erros.",icon:'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>'}
   ];
-  return `<div class="welcome"><header>${brand}<small>Marketing Digital</small></header><div class="launch modern-launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission"><span><b>3</b> clientes</span><span><b>5</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><fieldset class="levels"><legend>Escolha o nível de dificuldade</legend><div class="level-grid">${levels.map(l=>`<label class="level-option"><input type="radio" name="level" value="${l.key}" ${selectedDifficulty===l.key?"checked":""} required><span class="level-surface"><span class="level-top"><span class="level-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${l.icon}</svg></span><span class="level-check" aria-hidden="true"></span></span><strong>${l.name}</strong><span class="level-tag">${l.tag}</span><span class="level-description">${l.description}</span></span></label>`).join("")}</div></fieldset><button type="submit" class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
+  return `<div class="welcome"><header>${brand}</header><div class="launch modern-launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission"><span><b>3</b> clientes</span><span><b>5</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><fieldset class="levels"><legend>Escolha o nível de dificuldade</legend><div class="level-grid">${levels.map(l=>`<label class="level-option"><input type="radio" name="level" value="${l.key}" ${selectedDifficulty===l.key?"checked":""} required><span class="level-surface"><span class="level-top"><span class="level-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${l.icon}</svg></span><span class="level-check" aria-hidden="true"></span></span><strong>${l.name}</strong><span class="level-tag">${l.tag}</span><span class="level-description">${l.description}</span></span></label>`).join("")}</div></fieldset><button type="submit" class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
 }
 function mood(c) {
   const score=(c.trust+c.patience)/2;
@@ -115,6 +115,29 @@ function typingIndicator(client) {
   return `<div class="bubble typing" role="status"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(client.person.split(" ")[0])} está a escrever…</span></div>`;
 }
 
+function conversationOutcome(c) {
+  const statuses={
+    won:{label:"Negócio fechado",kind:"success",icon:"✓"},
+    lost:{label:c.closedAt?"Negócio cancelado":"Negociação cancelada",kind:"danger",icon:"×"},
+    "not-closed":{label:"Proposta recusada",kind:"danger",icon:"×"},
+    declined:{label:"Oportunidade recusada",kind:"neutral",icon:"−"}
+  };
+  return statuses[c.status]||null;
+}
+function outcomeBadge(outcome,style="row") {
+  if(!outcome)return "";
+  return `<span class="conversation-outcome ${style} ${outcome.kind}"><span aria-hidden="true">${outcome.icon}</span> ${esc(outcome.label)}</span>`;
+}
+function conversationHistory(c,title) {
+  const outcome=conversationOutcome(c);
+  const closed={label:"Negócio fechado",kind:"success",icon:"✓"};
+  let closeIndex=c.closedAt==null?-1:c.messages.findIndex(m=>m.who==="client"&&stamp(m.day,m.minute)===c.closedAt);
+  if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
+  const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
+  if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
+  return html;
+}
 function conversationRow(client, selectedId) {
   const latest = client.messages.at(-1);
   const unread = client.unread && client.id !== selectedId;
@@ -122,7 +145,7 @@ function conversationRow(client, selectedId) {
   const time = latest ? `<time>${formatClock(latest.minute)}</time>` : "";
   const dot = unread ? '<em aria-label="Mensagem por ler">●</em>' : "";
   return action("select", `${clientAvatar(client)}<span class="row-copy"><b>${esc(client.person)}</b>
-    <small class="row-company">${esc(client.company)}</small><span class="snippet">${esc(preview)}</span></span>
+    <small class="row-company">${esc(client.company)}</small>${outcomeBadge(conversationOutcome(client))}<span class="snippet">${esc(preview)}</span></span>
     <span class="row-meta">${time}${dot}</span>`, `data-id="${client.id}" aria-current="${client.id===selectedId}"`);
 }
 
@@ -134,7 +157,7 @@ function clientBrief(c) {
   const deadline=seen.match(/(?:daqui a|prazo de|temos|até daqui a)\s+((?:\d+|um|uma|dois|duas|três|quatro|cinco|seis|sete|dez|quinze)\s+(?:dias(?: úteis)?|semanas?|meses?))/i)?.[1];
   const knownBudget=clientMessages.find(m=>/(orçamento|temos|investir|investimento|valor)/i.test(m)&&/\d[\d ,.]*\s*€/.test(m))?.match(/\d[\d ,.]*\s*€/i)?.[0]?.trim();
   const sector=c.sectorLabel||generatedSectorProfiles.find(p=>p.key===c.sector)?.label||({fitness:"Fitness",retalho:"Retalho",jogos:"Videojogos"})[c.sector]||"Negócio";
-  const status=c.status==="active"?"Em negociação":clientTone(c).label;
+  const status=c.status==="active"?"Em negociação":(conversationOutcome(c)?.label||clientTone(c).label);
   const statusClass=c.status==="won"||c.status==="active"?"good":c.status==="lost"||c.status==="not-closed"?"bad":"neutral";
   const goal=(c.subject||data.goal).split(" — ")[0];
   const row=(label,value,fallback)=>`<div class="brief-row"><span>${label}</span><b>${esc(String(value||fallback))}</b></div>`;
@@ -143,7 +166,7 @@ function clientBrief(c) {
 function inbox(c) {
   const contacts=visibleClients();
   const title=c?esc(c.person):"Conversas";
-  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}<div class="bar-actions"><span>Dia ${state.day}/${state.config.totalDays} · ${formatClock()}</span>${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div><div class="day-progress" aria-label="Dia ${state.day} de ${state.config.totalDays}">${Array.from({length:state.config.totalDays},(_,i)=>`<i class="${i<state.day?"done":""}"></i>`).join("")}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+mood(c)[1]:"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c)+"<span>Ficha</span>",'class="brief-button" aria-label="Abrir ficha do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>`).join(""):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
+  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}<div class="bar-actions"><span>Dia ${state.day}/${state.config.totalDays} · ${formatClock()}</span>${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div><div class="day-progress" aria-label="Dia ${state.day} de ${state.config.totalDays}">${Array.from({length:state.config.totalDays},(_,i)=>`<i class="${i<state.day?"done":""}"></i>`).join("")}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+(conversationOutcome(c)?.label||mood(c)[1]):"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c)+"<span>Ficha</span>",'class="brief-button" aria-label="Abrir ficha do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?conversationHistory(c,title):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
 }
 function render() {
   clearTimeout(replyTimer);

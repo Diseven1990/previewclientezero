@@ -985,14 +985,14 @@ function pickClientTemplates(count) {
   const sectors = new Set();
   for (const client of pool) {
     if (selected.length >= count) break;
-    if (!sectors.has(client.sector)) {
+    if (!sectors.has(client.sector) && !selected.some(item => item.person===client.person)) {
       selected.push(client);
       sectors.add(client.sector);
     }
   }
   for (const client of pool) {
     if (selected.length >= count) break;
-    if (!selected.some(item => item.id === client.id)) selected.push(client);
+    if (!selected.some(item => item.id === client.id || item.person === client.person)) selected.push(client);
   }
   const updatedHistory = [...selected.map(client => client.id), ...recent.filter(id => !selected.some(client => client.id === id))].slice(0, 30);
   sessionStore.setItem(CATALOG_HISTORY_KEY, JSON.stringify(updatedHistory));
@@ -1006,39 +1006,31 @@ function setDifficulty(difficulty) {
   render();
 }
 
+const sessionProfiles = {
+  guided:{totalDays:5,clientCount:3,eventChance:.38,slots:[[1,570],[2,630],[3,840]],capacity:8},
+  professional:{totalDays:7,clientCount:5,eventChance:.48,slots:[[1,570],[1,810],[2,630],[3,840],[4,585]],capacity:10},
+  challenge:{totalDays:10,clientCount:10,eventChance:.60,slots:[[1,570],[1,735],[2,585],[2,810],[3,630],[3,870],[4,600],[5,555],[5,810],[6,690]],capacity:14}
+};
+function sessionClient(template,index,seed,arrivalAt,difficulty) {
+  const item=clone(template);
+  balanceClientChoices(item,index,seed);
+  item.contentStrongPosition=(seed+index)%3;
+  item.channel=index%2===0?"email":"whatsapp";
+  item.email=item.email||businessEmail(item.person,item.company);
+  Object.assign(item,{node:0,status:"not-arrived",visible:false,unread:false,messages:[],waitingSince:null,pending:null,agreements:[],closedAt:null,commercialProposal:{scope:null,deadline:null,price:null,revisions:null,attempts:0},workloadUnits:0,arrivalAt,proposalAmount:null});
+  item.patience=clamp(item.patience+difficultyProfiles[difficulty].patience);
+  return item;
+}
 function newGame(mode, difficulty = selectedDifficulty) {
-  notificationsOpen = false;
-  tasksOpen = false;
-  agendaOpen = false;
-  difficulty = difficultyProfiles[difficulty] ? difficulty : "professional";
-  const difficultyProfile = difficultyProfiles[difficulty];
-  const config = mode === "quick"
-    ? { totalDays: 5, clientCount: 3, eventChance: .45, slots: [[1, 570], [2, 630], [3, 840]] }
-    : { totalDays: 10, clientCount: 5, eventChance: .55, slots: [[1, 570], [2, 630], [3, 840], [5, 585], [6, 690]] };
-  config.eventChance = Math.max(.2, Math.min(.85, config.eventChance + difficultyProfile.eventChance));
-  const pickedTemplates = pickClientTemplates(config.clientCount);
-  const optionSeed = stableHash(pickedTemplates.map(item => item.id).join(":")) % 12;
-  const clients = pickedTemplates.map((template, index) => {
-    const item = clone(template);
-    balanceClientChoices(item, index, optionSeed);
-    item.contentStrongPosition = (optionSeed + index) % 3;
-    item.channel = index % 2 === 0 ? "email" : "whatsapp";
-    item.email = item.email || businessEmail(item.person, item.company);
-    item.node = 0;
-    item.status = "not-arrived";
-    item.visible = false;
-    item.unread = false;
-    item.messages = [];
-    item.waitingSince = null;
-    item.pending = null;
-    item.agreements = [];
-    item.patience = clamp(item.patience + difficultyProfile.patience);
-    item.closedAt = null;
-    item.commercialProposal = { scope:null, deadline:null, price:null, revisions:null, attempts:0 };
-    item.workloadUnits = 0;
-    item.arrivalAt = stamp(config.slots[index][0], config.slots[index][1]);
-    return item;
-  });
+  notificationsOpen=false;tasksOpen=false;agendaOpen=false;
+  difficulty=difficultyProfiles[difficulty]?difficulty:"professional";
+  const difficultyProfile=difficultyProfiles[difficulty];
+  const config=clone(sessionProfiles[difficulty]);
+  config.baseClientCount=config.clientCount;
+  config.eventChance=Math.max(.2,Math.min(.85,config.eventChance+difficultyProfile.eventChance));
+  const pickedTemplates=pickClientTemplates(config.clientCount);
+  const optionSeed=stableHash(pickedTemplates.map(item=>item.id).join(":"))%12;
+  const clients=pickedTemplates.map((template,index)=>sessionClient(template,index,optionSeed,stamp(config.slots[index][0],config.slots[index][1]),difficulty));
   state = {
     version: 20, mode, difficulty, config, day: 1, minute: START_MINUTE, clients,
     selected: null, selectedByApp: { email: null, whatsapp: null, projects: null }, activeApp: "desktop", currentEvent: null, usedEvents: [], eventDays: [],
@@ -1120,11 +1112,11 @@ function taskList() {
 }
 
 function workloadSummary(extraUnits = 0) {
-  const capacity = state?.mode === "full" ? 10 : 8;
+  const capacity = state?.config?.capacity || (state?.mode === "full" ? 10 : 8);
   const active = state ? state.clients.reduce((total, client) => {
     if (!client.visible || ["lost", "not-closed", "declined"].includes(client.status)) return total;
     if (client.status === "won") {
-      if (client.contentDelivery?.status === "reviewed" && client.contentDelivery.score === "strong") return total + 1;
+      if (client.contentDelivery?.status === "reviewed" && client.contentDelivery.score === "strong") return total;
       if (client.contentDelivery?.status === "waiting") return total + 1;
       return total + Math.max(2, client.workloadUnits || 3);
     }
@@ -1217,6 +1209,38 @@ function queueClientOutcome(client) {
   });
 }
 
+function maybeReferClient() {
+  if(!state?.config?.baseClientCount || state.referralAwarded || state.finished || state.day>state.config.totalDays-2)return;
+  const source=state.clients.find(x=>x.status==="won"&&x.contentDelivery?.status==="reviewed"&&x.contentDelivery.score==="strong"&&x.trust>=70);
+  if(!source)return;
+  const available=clientTemplates.filter(t=>!state.clients.some(c=>c.id===t.id||c.person===t.person||c.company===t.company));
+  if(!available.length)return;
+  const template=available[stableHash(source.id+":"+state.day)%available.length];
+  const at=scheduleAfter(60);
+  if(stampDay(at)>state.config.totalDays-1)return;
+  const newClient=sessionClient(template,state.clients.length,stableHash(source.id)%12,at,state.difficulty);
+  newClient.referredBy=source.company;
+  newClient.intro=`Olá! Sou ${template.person}, de ${template.company}. ${source.person} recomendou-me o seu trabalho. Gostaria de falar consigo sobre um projeto.`;
+  state.referralAwarded=true;
+  state.config.clientCount++;
+  state.clients.push(newClient);
+  source.messages.push({who:"client",text:`Gostámos muito do resultado. Recomendei os seus serviços a ${template.person}, de ${template.company}. Deve entrar em contacto consigo em breve!`,day:state.day,minute:state.minute,referral:true});
+  source.unread=true;
+  pushNotification(source,"Nova oportunidade por recomendação");
+}
+function commercialSummary() {
+  const visible=state.clients.filter(c=>c.visible);
+  const amount=c=>{
+    if(Number.isFinite(c.proposalAmount))return Math.max(0,c.proposalAmount);
+    const previous=c.messages.filter(m=>m.commercialProposal).at(-1)?.text||"";
+    const quoted=previous.match(/·\s*([\d .]+)\s*€\s*·/);
+    return quoted?Number(quoted[1].replace(/[^0-9]/g,""))||0:0;
+  };
+  const closed=visible.filter(c=>c.status==="won");
+  const lost=visible.filter(c=>["lost","not-closed","declined"].includes(c.status));
+  return {closed:closed.reduce((sum,c)=>sum+amount(c),0),lost:lost.reduce((sum,c)=>sum+amount(c),0),conversion:visible.length?Math.round(100*closed.length/visible.length):0,referrals:state.clients.filter(c=>c.referredBy&&c.visible).length};
+}
+function formatEuro(value){return new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(value);}
 function deliverTimeline() {
   const before = new Map(state.clients.map(client => [client.id, client.status]));
   validateNarrativeState();
@@ -1306,6 +1330,7 @@ function deliverTimeline() {
     }
   }
   validateNarrativeState();
+  maybeReferClient();
   for (const client of state.clients) {
     if (client.status !== before.get(client.id) && ["won", "not-closed", "lost"].includes(client.status)) {
       queueClientOutcome(client);
@@ -1626,6 +1651,7 @@ function sendCommercialProposal(clientId) {
   client.agreements.push({ day:state.day, minute:state.minute, step:client.node + 1, context:"Proposta comercial", text:summary, aligned:canAdvance });
   draft.attempts = (draft.attempts || 0) + 1;
   client.workloadUnits = selected.scope.units;
+  client.proposalAmount = selected.price.amount;
   client.waitingSince = null;
   client.unread = false;
   state.decisions++;
@@ -2488,7 +2514,7 @@ function buildProfessionalReport() {
   const lessons = [...new Set(state.dailyFeedback.map(item => item.lesson).filter(Boolean))].slice(0, 4);
   const date = new Date().toLocaleDateString("pt-PT", { day:"2-digit", month:"long", year:"numeric" });
   const caseStudies = projectCases.length ? `<div class="eyebrow">CASOS DE PROJETO</div>${projectCases.map(item => `<section class="panel" style="margin-top:12px"><h2>${esc(item.client.company)}</h2><p class="muted">${esc(item.status)}</p><p><b>Objetivo:</b> ${esc(item.challenge.brief.goal)}</p><p><b>Público:</b> ${esc(item.challenge.brief.audience)}</p><p><b>Entrega:</b> ${esc(item.challenge.mode.label)}</p><p><b>Composição:</b> ${item.chosen.length ? item.chosen.map(esc).join(" · ") : "Ainda sem conteúdo enviado"}</p><p><b>Aprendizagem:</b> ${esc(item.lastLesson || "Confirmar decisões, materiais e próximos passos antes de executar.")}</p></section>`).join("")}` : "";
-  return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório Cliente Zero</title><style>*{box-sizing:border-box}body{margin:0;background:#eee;color:#111;font:15px/1.55 Arial,sans-serif}.page{width:min(900px,calc(100% - 32px));margin:32px auto;padding:48px;background:#fff;border:1px solid #ddd;border-radius:24px}.brand{font-weight:900;letter-spacing:.12em}.eyebrow{margin-top:46px;color:#666;font-size:11px;font-weight:800;letter-spacing:.14em}h1{margin:8px 0 10px;font-size:48px;line-height:1}.lead{max-width:660px;color:#555;font-size:18px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:30px 0}.metric,.panel{padding:18px;border:1px solid #ddd;border-radius:14px}.metric strong{display:block;font-size:28px}.metric span,.muted{color:#666;font-size:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.panel h2{margin:0 0 14px;font-size:17px}.skill{margin:12px 0}.skill header{display:flex;justify-content:space-between;font-size:12px}.bar{height:7px;margin-top:5px;overflow:hidden;border-radius:99px;background:#e6e6e2}.bar i{display:block;height:100%;background:#111}.client{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.client:last-child{border:0}.lessons li{margin:8px 0}.footer{margin-top:30px;padding-top:16px;border-top:1px solid #ddd;color:#666;font-size:11px}@media(max-width:650px){.page{margin:0;width:100%;padding:28px 20px;border:0;border-radius:0}.metrics,.grid{grid-template-columns:1fr}h1{font-size:38px}}@media print{body{background:#fff}.page{width:100%;margin:0;padding:24px;border:0;box-shadow:none}.no-print{display:none}}</style></head><body><main class="page"><div class="brand">C₀ &nbsp; CLIENTE ZERO</div><div class="eyebrow">BARÓMETRO PROFISSIONAL · ${date.toUpperCase()}</div><h1>Relatório da simulação</h1><p class="lead">Este relatório resume as decisões tomadas na experiência Cliente Zero. Serve como orientação para a entrada no mercado de trabalho e não atribui uma nota.</p><section class="metrics"><div class="metric"><strong>${won}/${state.clients.length}</strong><span>projetos fechados</span></div><div class="metric"><strong>${state.decisions}</strong><span>decisões tomadas</span></div><div class="metric"><strong>${state.eventsResolved}</strong><span>imprevistos resolvidos</span></div></section><section class="grid"><div class="panel"><h2>Oportunidades</h2>${state.clients.map(client => `<div class="client"><span><b>${esc(client.company)}</b><br><small class="muted">${esc(client.person)}</small></span><strong>${reportStatusLabel(client)}</strong></div>`).join("")}</div><div class="panel"><h2>Competências</h2>${skills.all.map(skill => `<div class="skill"><header><span>${skill.label}</span><b>${skill.score}%</b></header><div class="bar"><i style="width:${skill.score}%"></i></div></div>`).join("")}</div><div class="panel"><h2>Pontos fortes</h2><ul>${skills.strengths.map(skill => `<li><b>${skill.label}</b> · ${skill.score}%</li>`).join("")}</ul></div><div class="panel"><h2>Prioridades de melhoria</h2><ul>${skills.improvements.map(skill => `<li><b>${skill.label}</b> · ${skill.score}%</li>`).join("")}</ul></div></section>${caseStudies}${lessons.length ? `<section class="panel lessons" style="margin-top:12px"><h2>Recomendações para o próximo projeto</h2><ul>${lessons.map(lesson => `<li>${esc(lesson)}</li>`).join("")}</ul></section>` : ""}<p class="footer">MasterD Starter Kit · Cliente Zero · Experiência ${state.mode === "full" ? "completa" : "rápida"}</p><button class="no-print" onclick="window.print()">Imprimir ou guardar como PDF</button></main></body></html>`;
+  return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório Cliente Zero</title><style>*{box-sizing:border-box}body{margin:0;background:#eee;color:#111;font:15px/1.55 Arial,sans-serif}.page{width:min(900px,calc(100% - 32px));margin:32px auto;padding:48px;background:#fff;border:1px solid #ddd;border-radius:24px}.brand{font-weight:900;letter-spacing:.12em}.eyebrow{margin-top:46px;color:#666;font-size:11px;font-weight:800;letter-spacing:.14em}h1{margin:8px 0 10px;font-size:48px;line-height:1}.lead{max-width:660px;color:#555;font-size:18px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:30px 0}.metric,.panel{padding:18px;border:1px solid #ddd;border-radius:14px}.metric strong{display:block;font-size:28px}.metric span,.muted{color:#666;font-size:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.panel h2{margin:0 0 14px;font-size:17px}.skill{margin:12px 0}.skill header{display:flex;justify-content:space-between;font-size:12px}.bar{height:7px;margin-top:5px;overflow:hidden;border-radius:99px;background:#e6e6e2}.bar i{display:block;height:100%;background:#111}.client{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.client:last-child{border:0}.lessons li{margin:8px 0}.footer{margin-top:30px;padding-top:16px;border-top:1px solid #ddd;color:#666;font-size:11px}@media(max-width:650px){.page{margin:0;width:100%;padding:28px 20px;border:0;border-radius:0}.metrics,.grid{grid-template-columns:1fr}h1{font-size:38px}}@media print{body{background:#fff}.page{width:100%;margin:0;padding:24px;border:0;box-shadow:none}.no-print{display:none}}</style></head><body><main class="page"><div class="brand">C₀ &nbsp; CLIENTE ZERO</div><div class="eyebrow">BARÓMETRO PROFISSIONAL · ${date.toUpperCase()}</div><h1>Relatório da simulação</h1><p class="lead">Este relatório resume as decisões tomadas na experiência Cliente Zero. Serve como orientação para a entrada no mercado de trabalho e não atribui uma nota.</p><section class="metrics"><div class="metric"><strong>${won}/${state.clients.length}</strong><span>projetos fechados</span></div><div class="metric"><strong>${state.decisions}</strong><span>decisões tomadas</span></div><div class="metric"><strong>${state.eventsResolved}</strong><span>imprevistos resolvidos</span></div></section><section class="panel"><h2>Resumo comercial simulado</h2><p><b>Valor de negócios fechados:</b> ${formatEuro(commercialSummary().closed)} · <b>Propostas perdidas:</b> ${formatEuro(commercialSummary().lost)}</p><p><b>Taxa de conversão:</b> ${commercialSummary().conversion}% · <b>Contactos por recomendação:</b> ${commercialSummary().referrals}</p><small class="muted">Os valores correspondem às propostas comerciais enviadas, não a pagamentos reais. Oportunidades sem proposta não têm valor atribuído.</small></section><section class="grid"><div class="panel"><h2>Oportunidades</h2>${state.clients.map(client => `<div class="client"><span><b>${esc(client.company)}</b><br><small class="muted">${esc(client.person)}</small></span><strong>${reportStatusLabel(client)}</strong></div>`).join("")}</div><div class="panel"><h2>Competências</h2>${skills.all.map(skill => `<div class="skill"><header><span>${skill.label}</span><b>${skill.score}%</b></header><div class="bar"><i style="width:${skill.score}%"></i></div></div>`).join("")}</div><div class="panel"><h2>Pontos fortes</h2><ul>${skills.strengths.map(skill => `<li><b>${skill.label}</b> · ${skill.score}%</li>`).join("")}</ul></div><div class="panel"><h2>Prioridades de melhoria</h2><ul>${skills.improvements.map(skill => `<li><b>${skill.label}</b> · ${skill.score}%</li>`).join("")}</ul></div></section>${caseStudies}${lessons.length ? `<section class="panel lessons" style="margin-top:12px"><h2>Recomendações para o próximo projeto</h2><ul>${lessons.map(lesson => `<li>${esc(lesson)}</li>`).join("")}</ul></section>` : ""}<p class="footer">MasterD Starter Kit · Cliente Zero · Experiência ${state.mode === "full" ? "completa" : "rápida"}</p><button class="no-print" onclick="window.print()">Imprimir ou guardar como PDF</button></main></body></html>`;
 }
 
 function downloadProfessionalReport() {

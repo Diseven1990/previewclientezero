@@ -14,7 +14,7 @@ function welcome() {
     {key:"professional",name:"Profissional",tag:"Recomendado",description:"Equilíbrio entre autonomia e pressão real.",icon:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/>'},
     {key:"challenge",name:"Desafiador",tag:"Avançado",description:"Mais imprevistos e menor margem para erros.",icon:'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>'}
   ];
-  return `<div class="welcome"><header>${brand}</header><div class="launch modern-launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission"><span><b>3</b> clientes</span><span><b>5</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><fieldset class="levels"><legend>Escolha o nível de dificuldade</legend><div class="level-grid">${levels.map(l=>`<label class="level-option"><input type="radio" name="level" value="${l.key}" ${selectedDifficulty===l.key?"checked":""} required><span class="level-surface"><span class="level-top"><span class="level-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${l.icon}</svg></span><span class="level-check" aria-hidden="true"></span></span><strong>${l.name}</strong><span class="level-tag">${l.tag}</span><span class="level-description">${l.description}</span></span></label>`).join("")}</div></fieldset><button type="submit" class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
+  return `<div class="welcome"><header>${brand}</header><div class="launch modern-launch"><section><small class="eyebrow">SIMULADOR DE MARKETING DIGITAL</small><h1>Os seus primeiros clientes<span>.</span></h1><p>Converse com clientes, tome decisões e conquiste os seus primeiros projetos.</p><div class="mission" id="mission-count"><span><b>${sessionProfiles[selectedDifficulty].clientCount}</b> clientes</span><span><b>${sessionProfiles[selectedDifficulty].totalDays}</b> dias virtuais</span><span><b>1</b> missão</span></div><form id="setup"><fieldset class="levels"><legend>Escolha o nível de dificuldade</legend><div class="level-grid">${levels.map(l=>`<label class="level-option"><input type="radio" name="level" value="${l.key}" ${selectedDifficulty===l.key?"checked":""} required><span class="level-surface"><span class="level-top"><span class="level-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${l.icon}</svg></span><span class="level-check" aria-hidden="true"></span></span><strong>${l.name}</strong><span class="level-tag">${sessionProfiles[l.key].clientCount} clientes · ${sessionProfiles[l.key].totalDays} dias</span><span class="level-description">${l.description}</span></span></label>`).join("")}</div><small class="referral-hint">Um cliente satisfeito poderá recomendar uma oportunidade adicional.</small></fieldset><button type="submit" class="primary">Começar simulação</button></form><small>${sessionStore.volatile?"O progresso está disponível enquanto esta página estiver aberta.":"O progresso fica guardado neste navegador durante 24 horas."}</small></section></div></div>`;
 }
 function mood(c) {
   const score=(c.trust+c.patience)/2;
@@ -134,7 +134,7 @@ function conversationHistory(c,title) {
   let closeIndex=c.closedAt==null?-1:c.messages.findIndex(m=>m.who==="client"&&stamp(m.day,m.minute)===c.closedAt);
   if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
   const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
-  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
   if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
   return html;
 }
@@ -145,7 +145,7 @@ function conversationRow(client, selectedId) {
   const time = latest ? `<time>${formatClock(latest.minute)}</time>` : "";
   const dot = unread ? '<em aria-label="Mensagem por ler">●</em>' : "";
   return action("select", `${clientAvatar(client)}<span class="row-copy"><b>${esc(client.person)}</b>
-    <small class="row-company">${esc(client.company)}</small>${outcomeBadge(conversationOutcome(client))}<span class="snippet">${esc(preview)}</span></span>
+    <small class="row-company">${esc(client.company)}${client.referredBy?" · Recomendado":""}</small>${outcomeBadge(conversationOutcome(client))}<span class="snippet">${esc(preview)}</span></span>
     <span class="row-meta">${time}${dot}</span>`, `data-id="${client.id}" aria-current="${client.id===selectedId}"`);
 }
 
@@ -175,7 +175,7 @@ function render() {
   let view="chat", html;
   if(!state){view="welcome"; html=welcome();}
   else if(state.outcomes?.length){view="outcome-"+state.outcomes[0].id;html=outcomeScreen(state.outcomes[0]);}
-  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1><div class="report-metrics"><div><b>${won}/${state.clients.length}</b><small>Clientes conquistados</small></div><div><b>${evaluated?Math.round(100*state.decisionHistory.filter(x=>x.isBest).length/evaluated)+"%":"—"}</b><small>Decisões alinhadas</small></div></div><h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
+  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1><div class="report-metrics"><div><b>${won}/${state.clients.length}</b><small>Clientes conquistados</small></div><div><b>${evaluated?Math.round(100*state.decisionHistory.filter(x=>x.isBest).length/evaluated)+"%":"—"}</b><small>Decisões alinhadas</small></div></div><h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small><h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
   else if(state.dayReview){view="review";html=`<section class="page">${eyebrow("FECHO DO DIA "+state.dayReview.day)}<h1>Dia concluído.</h1><p>${esc(state.dayReview.items[0]?.lesson|| (state.dayReview.activityCount?"Respondeste aos teus clientes.":"Hoje não enviaste respostas."))}</p>${action("review","Continuar →",'class="primary"')}</section>`;}
   else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
   else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
@@ -199,11 +199,18 @@ function render() {
     replyTimer=setTimeout(()=>{if(!state?.finished && c.pending && !pendingActionCount())advanceTime();},850);
   }
 }
+root.addEventListener("change",e=>{
+  if(e.target.name!=="level"||!Object.hasOwn(sessionProfiles,e.target.value))return;
+  selectedDifficulty=e.target.value;
+  const config=sessionProfiles[selectedDifficulty];
+  const mission=document.getElementById("mission-count");
+  if(mission)mission.innerHTML=`<span><b>${config.clientCount}</b> clientes</span><span><b>${config.totalDays}</b> dias virtuais</span><span><b>1</b> missão</span>`;
+});
 root.addEventListener("submit",e=>{
   e.preventDefault(); const form=new FormData(e.target);
   const level=form.get("level");
   selectedDifficulty=Object.hasOwn(difficultyProfiles,level)?level:"professional";sessionStore.setItem(DIFFICULTY_KEY,selectedDifficulty);
-  newGame("quick",selectedDifficulty); advanceTime();
+  newGame(selectedDifficulty==="guided"?"quick":"full",selectedDifficulty); advanceTime();
 });
 root.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(!b)return;

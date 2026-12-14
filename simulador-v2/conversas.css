@@ -228,3 +228,9 @@ html,body,#app{width:100%;height:100%;margin:0;min-width:0}body{overflow:hidden}
 .project-logo.designed-logo .real-brand-logo{display:block;width:100%;height:100%;fill:none;stroke:none}
 .brief-card .brief-logo.designed-logo{width:72px;height:72px;border-radius:10px}
 @media(max-width:390px){.brief-card .brief-logo.designed-logo{width:62px;height:62px}}
+/* Mode length visible on narrow screens too; unobtrusive referral feedback. */
+.referral-note{display:block;background:#dcefe3;color:#17623f;border-radius:5px;padding:4px 7px;font-size:.76rem;font-weight:700;margin-top:6px}
+.commercial-metrics{margin:10px 0;gap:8px}.commercial-metrics>div{padding:10px}.commercial-metrics b{font-size:clamp(1.25rem,4vw,1.7rem)}
+@media(max-width:580px){.level-surface{grid-template-rows:auto auto auto}.level-icon{grid-row:1/4}.level-check{grid-row:1/4}.level-tag{display:block;grid-row:2;grid-column:2;font-size:.72rem}.level-description{grid-row:3}}
+
+.referral-hint{font-size:.76rem;margin-top:8px;color:var(--mute)}

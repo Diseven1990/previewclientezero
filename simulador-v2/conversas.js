@@ -121,9 +121,18 @@ function conversationRow(client, selectedId) {
 }
 
 function clientBrief(c) {
-  const data=contentChallengeFor(c).brief, stage=c.status==="won"?99:c.node;
-  const field=(label,value,shown)=>`<div><small>${label}</small><b>${shown?esc(String(value||"Por confirmar")):"Por descobrir"}</b></div>`;
-  return `<section class="brief-overlay" role="dialog" aria-modal="true" aria-label="Ficha do cliente"><div class="brief-card">${action("brief-close","Fechar",'class="brief-close"')}${portrait(c)}<h2>${esc(c.person)}</h2><small>${esc(c.company)}</small><div class="brief-fields">${field("Objetivo",c.subject,true)}${field("Público-alvo",data.audience,stage>=2)}${field("Investimento",c.budget||data.budget,stage>=3)}${field("Ação esperada",data.action,stage>=3)}${field("Estado",clientTone(c).label,true)}</div></div></section>`;
+  const data=contentChallengeFor(c).brief;
+  const stage=c.status==="won"?99:c.node;
+  const clientMessages=c.messages.filter(m=>m.who==="client").map(m=>m.text);
+  const seen=clientMessages.join(" ");
+  const deadline=seen.match(/(?:daqui a|prazo de|temos|até daqui a)\s+((?:\d+|um|uma|dois|duas|três|quatro|cinco|seis|sete|dez|quinze)\s+(?:dias(?: úteis)?|semanas?|meses?))/i)?.[1];
+  const knownBudget=clientMessages.find(m=>/(orçamento|temos|investir|investimento|valor)/i.test(m)&&/\d[\d ,.]*\s*€/.test(m))?.match(/\d[\d ,.]*\s*€/i)?.[0]?.trim();
+  const sector=c.sectorLabel||generatedSectorProfiles.find(p=>p.key===c.sector)?.label||({fitness:"Fitness",retalho:"Retalho",jogos:"Videojogos"})[c.sector]||"Negócio";
+  const status=c.status==="active"?"Em negociação":clientTone(c).label;
+  const statusClass=c.status==="won"||c.status==="active"?"good":c.status==="lost"||c.status==="not-closed"?"bad":"neutral";
+  const goal=(c.subject||data.goal).split(" — ")[0];
+  const row=(label,value,fallback)=>`<div class="brief-row"><span>${label}</span><b>${esc(String(value||fallback))}</b></div>`;
+  return `<section class="brief-overlay" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="brief-card"><header class="brief-header">${projectLogo(c,"brief-logo")}<div class="brief-identity"><h2 id="brief-title">${esc(c.company)}</h2><small>${esc(sector)}</small><span class="brief-status ${statusClass}">${esc(status)}</span></div>${action("brief-close","×",'class="brief-close" aria-label="Fechar ficha do cliente"')}</header><div class="brief-fields">${row("Objetivo",goal,"Por descobrir")}${row("Prazo",deadline,"Por descobrir")}${row("Orçamento",knownBudget,"Por descobrir")}${row("Público-alvo",stage>=2?data.audience:null,"Por definir")}</div></div></section>`;
 }
 function inbox(c) {
   const contacts=visibleClients();

@@ -69,3 +69,33 @@ projectLogo = function(client,className="") {
   const full=className.includes("brief-logo");
   return `<span class="project-logo ${className} designed-logo">${czLogoArtwork(client,full)}</span>`;
 };
+
+/* Reserve a distinct portrait for every generated client in a session.
+   Order is stable: adding a referred client never changes an earlier portrait. */
+const czOriginalPortrait=generatedAvatarPhoto;
+const czFemaleNames=new Set(["Ana","Carla","Eva","Gabriela","Iara","Leonor","Nádia","Patrícia","Sara","Vera","Beatriz","Filipa"]);
+const czFemalePortraits=[0,2,4,6,8,10,12,14,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49];
+const czMalePortraits=[1,3,5,7,9,11,13,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48];
+function czSessionPortraits(clients){
+ const assigned=new Map(),used=new Set();
+ for(const client of clients){
+  if(client.photo)continue;
+  const pool=czFemaleNames.has(client.person.split(" ")[0])?czFemalePortraits:czMalePortraits;
+  const start=textHash(client.id)%pool.length;
+  let portrait;
+  for(let offset=0;offset<pool.length;offset++){
+   const candidate=pool[(start+offset)%pool.length];if(!used.has(candidate)){portrait=candidate;break;}
+  }
+  if(portrait===undefined)portrait=pool[start];
+  assigned.set(client.id,portrait);used.add(portrait);
+ }
+ return assigned;
+}
+generatedAvatarPhoto=function(client){
+ const clients=state?.clients;
+ if(!clients?.some(c=>c.id===client.id))return czOriginalPortrait(client);
+ const portrait=czSessionPortraits(clients).get(client.id);
+ if(portrait===undefined)return czOriginalPortrait(client);
+ const sheet=portrait<25?"01":"02",cell=portrait%25;
+ return `<span class="generated-photo" role="img" aria-label="Fotografia de ${esc(client.person)}" style="--portrait-url:url('assets/client-portraits-${sheet}.webp');--portrait-x:${(cell%5)*25}%;--portrait-y:${Math.floor(cell/5)*25}%"></span>`;
+};

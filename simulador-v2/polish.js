@@ -41,7 +41,7 @@ pushNotification=function(client,text,target=null){
  if(polishToasts.some(t=>t.fingerprint===fingerprint&&t.expires>Date.now()))return;
  // Replace an older banner from the same conversation instead of stacking duplicates.
  polishToasts=polishToasts.filter(t=>t.clientId!==client.id);
- polishToasts.unshift({id:String(Date.now())+"-"+client.id,clientId:client.id,title,preview,fingerprint,kind:good?"success":bad?"danger":"info",expires:Date.now()+4200});
+ polishToasts.unshift({id:String(Date.now())+"-"+client.id,clientId:client.id,title,preview,messageDay:hasMessage?last.day:null,messageMinute:hasMessage?last.minute:null,messageText:hasMessage?last.text:null,fingerprint,kind:good?"success":bad?"danger":"info",expires:Date.now()+4200});
  polishToasts=polishToasts.slice(0,2);
  if(good)polishSound("success");
 };
@@ -49,7 +49,7 @@ function polishToastMarkup(){
  if(polishToastSession!==state||!state||state.finished)return "";
  polishToasts=polishToasts.filter(t=>t.expires>Date.now());
  if(!polishToasts.length)return "";
- return `<aside class="polish-toasts" role="status" aria-live="polite">${polishToasts.map(t=>{const client=getClient(t.clientId);if(!client)return "";return `<div class="polish-toast message-banner ${t.kind}" data-toast-id="${esc(t.id)}"><div class="toast-avatar">${clientAvatar(client)}<span class="toast-avatar-mark" aria-hidden="true">${t.kind==="success"?"✓":t.kind==="danger"?"!":"●"}</span></div><div class="toast-content"><div class="toast-top"><small>CLIENTE ZERO · ${esc(t.title)}</small><span>agora</span></div><b>${esc(client.person)}</b><small class="toast-company">${esc(client.company)}</small><p>${esc(t.preview.length>145?t.preview.slice(0,142)+"…":t.preview)}</p></div></div>`;}).join("")}</aside>`;
+ return `<aside class="polish-toasts" role="status" aria-live="polite">${polishToasts.map(t=>{const client=getClient(t.clientId);if(!client)return "";return `<button type="button" class="polish-toast message-banner ${t.kind}" data-act="toast-open" data-toast-id="${esc(t.id)}" aria-label="Abrir mensagem de ${esc(client.person)}"><span class="toast-avatar">${clientAvatar(client)}<span class="toast-avatar-mark" aria-hidden="true">${t.kind==="success"?"✓":t.kind==="danger"?"!":"●"}</span></span><span class="toast-content"><span class="toast-top"><small>CLIENTE ZERO · ${esc(t.title)}</small><span>agora</span></span><b>${esc(client.person)}</b><small class="toast-company">${esc(client.company)}</small><span class="toast-preview">${esc(t.preview.length>145?t.preview.slice(0,142)+"…":t.preview)}</span></span></button>`;}).join("")}</aside>`;
 
 }
 function scheduleToastExpiry(){

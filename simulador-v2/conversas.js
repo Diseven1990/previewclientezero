@@ -5,6 +5,7 @@ let gallery = null;
 let briefing = false;
 let restarting = false;
 let attachmentOpen = null;
+let jumpMessage=null;
 let replyTimer = null;
 let previousClock=null,clockChange=null,clockFrame=null;
 function updateClockState(){
@@ -180,7 +181,7 @@ function conversationHistory(c,title) {
   let closeIndex=c.closedAt==null?-1:c.messages.findIndex(m=>m.who==="client"&&stamp(m.day,m.minute)===c.closedAt);
   if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
   const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
-  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}" data-message-index="${i}" tabindex="-1"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
   if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
   return html;
 }
@@ -242,6 +243,14 @@ function render() {
     if(prior && !showList && !briefing) choices.focus({preventScroll:true});
     if(briefing)root.querySelector(".brief-close")?.focus({preventScroll:true});
     if(showList) root.querySelector('nav [aria-current="true"]')?.focus({preventScroll:true});
+    if(jumpMessage&&jumpMessage.clientId===c?.id&&!showList){
+      let index=c.messages.findIndex(m=>m.who==="client"&&m.day===jumpMessage.messageDay&&m.minute===jumpMessage.messageMinute&&m.text===jumpMessage.messageText);
+      if(index<0)index=c.messages.findIndex(m=>m.who==="client"&&m.day===jumpMessage.messageDay&&m.minute===jumpMessage.messageMinute);
+      if(index<0)index=c.messages.findLastIndex(m=>m.who==="client");
+      const target=index>=0?root.querySelector(`[data-message-index="${index}"]`):null;
+      if(target){target.classList?.add("message-highlight");target.scrollIntoView?.({block:"center",behavior:"smooth"});target.focus?.({preventScroll:true});}
+      jumpMessage=null;
+    }
   }else if(lastView!==view){const h=root.querySelector("h1");h.tabIndex=-1;h.focus({preventScroll:true});}
   if(view==="gallery" && lastView===view){
     root.querySelector(`[data-act="${["previous","next"].includes(prior)?prior:"next"}"]`).focus({preventScroll:true});
@@ -280,7 +289,14 @@ root.addEventListener("click",e=>{
     case "list":briefing=false;showList=true;return render();
     case "brief":briefing=true;return render();
     case "brief-close":briefing=false;return render();
-    case "select":attachmentOpen=null;briefing=false;showList=false;return selectClient(b.dataset.id);
+    case "toast-open":{
+      const item=polishToasts.find(t=>t.id===b.dataset.toastId);
+      if(!item||!getClient(item.clientId))return;
+      jumpMessage=item;polishToasts=polishToasts.filter(t=>t.id!==item.id);
+      showList=false;briefing=false;attachmentOpen=null;gallery=null;state.deferredDeal=item.clientId;
+      return selectClient(item.clientId);
+    }
+    case "select":jumpMessage=null;attachmentOpen=null;briefing=false;showList=false;return selectClient(b.dataset.id);
     case "choice":return choose(i);
     case "career":return respondCareer(i);
     case "event":return chooseEvent(i);

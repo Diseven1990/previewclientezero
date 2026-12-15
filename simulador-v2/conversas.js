@@ -40,6 +40,8 @@ function decision(c) {
   const opt=(items,act)=>items.map((o,i)=>action(act,esc(o.label),`data-i="${i}"`)).join("");
   if(event)return eyebrow("IMPREVISTO · A SUA RESPOSTA")+opt(event.choices||eventTemplates[event.eventIndex].choices,"event");
   if(c.pending)return "<small>A aguardar resposta do cliente.</small>";
+  if(careerReady(c))return careerDecision(c);
+  if(c.careerTask?.status==="scheduled"&&c.status==="won")return "<small>A aguardar os próximos dados do cliente.</small>";
   if(c.status==="active"&&c.waitingSince) {
     if(c.node===c.nodes.length-1)return action("open-deal","Preparar proposta →");
     return eyebrow("ESCOLHA A SUA RESPOSTA")+opt(c.nodes[c.node].choices,"choice");
@@ -134,7 +136,7 @@ function conversationHistory(c,title) {
   let closeIndex=c.closedAt==null?-1:c.messages.findIndex(m=>m.who==="client"&&stamp(m.day,m.minute)===c.closedAt);
   if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
   const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
-  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
   if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
   return html;
 }
@@ -175,9 +177,9 @@ function render() {
   let view="chat", html;
   if(!state){view="welcome"; html=welcome();}
   else if(state.outcomes?.length){view="outcome-"+state.outcomes[0].id;html=outcomeScreen(state.outcomes[0]);}
-  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1><div class="report-metrics"><div><b>${won}/${state.clients.length}</b><small>Clientes conquistados</small></div><div><b>${evaluated?Math.round(100*state.decisionHistory.filter(x=>x.isBest).length/evaluated)+"%":"—"}</b><small>Decisões alinhadas</small></div></div><h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
+  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1><div class="report-metrics"><div><b>${won}/${state.clients.length}</b><small>Clientes conquistados</small></div><div><b>${evaluated?Math.round(100*state.decisionHistory.filter(x=>x.isBest).length/evaluated)+"%":"—"}</b><small>Decisões alinhadas</small></div></div><h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${careerReportSection()}${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
   else if(state.dayReview){view="review";html=`<section class="page">${eyebrow("FECHO DO DIA "+state.dayReview.day)}<h1>Dia concluído.</h1><p>${esc(state.dayReview.items[0]?.lesson|| (state.dayReview.activityCount?"Respondeste aos teus clientes.":"Hoje não enviaste respostas."))}</p>${action("review","Continuar →",'class="primary"')}</section>`;}
-  else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
+  else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !careerReady(c) && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
   else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
   else html=inbox(c);
   const prior=document.activeElement?.dataset.act;
@@ -225,6 +227,7 @@ root.addEventListener("click",e=>{
     case "brief-close":briefing=false;return render();
     case "select":briefing=false;showList=false;return selectClient(b.dataset.id);
     case "choice":return choose(i);
+    case "career":return respondCareer(i);
     case "event":return chooseEvent(i);
     case "wait":{
       const due=c?.pending?.at || Math.min(...Object.values(c?.materialRequests || {}).filter(m=>m.status==="waiting").map(m=>m.at),Infinity);
@@ -235,7 +238,7 @@ root.addEventListener("click",e=>{
       const other=visibleClients().find(x=>x.id!==c?.id && x.unread && !x.pending && (x.status==="active" || x.status==="won"));
       if(other){showList=false;return selectClient(other.id);}
       if(!pendingActionCount()){
-        const upcoming=state.clients.flatMap(x=>[x.status==="not-arrived"?x.arrivalAt:Infinity,x.pending?.at??Infinity,...Object.values(x.materialRequests||{}).filter(m=>m.status==="waiting").map(m=>m.at)]).filter(at=>at>nowStamp());
+        const upcoming=state.clients.flatMap(x=>[x.status==="not-arrived"?x.arrivalAt:Infinity,x.pending?.at??Infinity,careerDue(x),...Object.values(x.materialRequests||{}).filter(m=>m.status==="waiting").map(m=>m.at)]).filter(at=>at>nowStamp());
         const due=Math.min(...upcoming);
         if(due>stamp(state.day,END_MINUTE))return endDay();
         addMinutes(Math.max(1,due-nowStamp()));save();return render();

@@ -48,7 +48,7 @@ function animateClock(){
 }
 
 const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>${label}</button>`;
-const brand = '<b class="brand"><i aria-hidden="true">↗</i> Cliente Zero</b>';
+const brand = '<b class="brand cz-brand" aria-label="Cliente Zero"><svg class="cz-monogram" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect width="44" height="44" rx="10" fill="currentColor"/><path d="M20.5 12.2a11.4 11.4 0 1 0 0 19.6" stroke="var(--cz-mark-ink,#17382f)" stroke-width="4.2" stroke-linecap="square"/><rect x="24" y="11.5" width="12.5" height="21" rx="6.25" stroke="var(--cz-mark-ink,#17382f)" stroke-width="3.6"/></svg><span class="cz-wordmark"><span>Cliente</span><strong>Zero</strong></span></b>';
 const eyebrow = str => `<small class="eyebrow">${str}</small>`;
 function welcome() {
   const levels=[

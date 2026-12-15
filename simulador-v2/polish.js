@@ -31,12 +31,17 @@ pushNotification=function(client,text,target=null){
  if(!state||state.finished)return;
  if(polishToastSession!==state){polishToastSession=state;polishToasts=[];}
  const key=/projeto fechado|aprovou o conteúdo|nova oportunidade|novo contacto|cancelou|desistiu|negociação terminada|imprevisto|lembrete|respondeu|enviou as fotografias|enviou o acesso/i;
- if(!key.test(text))return;
+ const last=client.messages?.at(-1);
+ const hasMessage=last?.who==="client";
+ if(!hasMessage&&!key.test(text))return;
  const good=/fechado|aprovou|nova oportunidade/i.test(text),bad=/cancelou|desistiu|negociação terminada/i.test(text);
- const title=good?(/fechado/i.test(text)?"Negócio fechado":/aprovou/i.test(text)?"Conteúdo aprovado":"Nova oportunidade"):bad?"Negociação terminada":/novo contacto/i.test(text)?"Novo contacto":/imprevisto/i.test(text)?"Novo imprevisto":/lembrete/i.test(text)?"Lembrete do cliente":"Nova mensagem";
- const existing=polishToasts.find(t=>t.title===title&&t.clientId===client.id&&t.expires>Date.now());
- if(existing)return;
- polishToasts.unshift({id:String(Date.now())+"-"+client.id+"-"+title,clientId:client.id,title,description:client.person+" · "+client.company,kind:good?"success":bad?"danger":"info",expires:Date.now()+3600});
+ const title=good?(/fechado/i.test(text)?"Negócio fechado":/aprovou/i.test(text)?"Conteúdo aprovado":"Nova oportunidade"):bad?"Negociação terminada":/novo contacto/i.test(text)?"Novo contacto":/imprevisto/i.test(text)?"Novo imprevisto":/lembrete/i.test(text)?"Lembrete":"Nova mensagem";
+ const preview=String(hasMessage?last.text:text).replace(/\s+/g," ").trim();
+ const fingerprint=client.id+":"+title+":"+preview;
+ if(polishToasts.some(t=>t.fingerprint===fingerprint&&t.expires>Date.now()))return;
+ // Replace an older banner from the same conversation instead of stacking duplicates.
+ polishToasts=polishToasts.filter(t=>t.clientId!==client.id);
+ polishToasts.unshift({id:String(Date.now())+"-"+client.id,clientId:client.id,title,preview,fingerprint,kind:good?"success":bad?"danger":"info",expires:Date.now()+4200});
  polishToasts=polishToasts.slice(0,2);
  if(good)polishSound("success");
 };
@@ -44,7 +49,8 @@ function polishToastMarkup(){
  if(polishToastSession!==state||!state||state.finished)return "";
  polishToasts=polishToasts.filter(t=>t.expires>Date.now());
  if(!polishToasts.length)return "";
- return `<aside class="polish-toasts" role="status" aria-live="polite">${polishToasts.map(t=>`<div class="polish-toast ${t.kind}" data-toast-id="${esc(t.id)}"><span class="toast-symbol" aria-hidden="true">${t.kind==="success"?"✓":t.kind==="danger"?"!":"●"}</span><div><b>${esc(t.title)}</b><small>${esc(t.description)}</small></div></div>`).join("")}</aside>`;
+ return `<aside class="polish-toasts" role="status" aria-live="polite">${polishToasts.map(t=>{const client=getClient(t.clientId);if(!client)return "";return `<div class="polish-toast message-banner ${t.kind}" data-toast-id="${esc(t.id)}"><div class="toast-avatar">${clientAvatar(client)}<span class="toast-avatar-mark" aria-hidden="true">${t.kind==="success"?"✓":t.kind==="danger"?"!":"●"}</span></div><div class="toast-content"><div class="toast-top"><small>CLIENTE ZERO · ${esc(t.title)}</small><span>agora</span></div><b>${esc(client.person)}</b><small class="toast-company">${esc(client.company)}</small><p>${esc(t.preview.length>145?t.preview.slice(0,142)+"…":t.preview)}</p></div></div>`;}).join("")}</aside>`;
+
 }
 function scheduleToastExpiry(){
  if(!polishToasts.length||typeof root.querySelectorAll!=="function")return;

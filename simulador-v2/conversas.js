@@ -4,6 +4,7 @@ let lastView = "";
 let gallery = null;
 let briefing = false;
 let restarting = false;
+let attachmentOpen = null;
 let replyTimer = null;
 const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>${label}</button>`;
 const brand = '<b class="brand"><i aria-hidden="true">↗</i> Cliente Zero</b>';
@@ -114,6 +115,8 @@ function typingIndicator(client) {
   const waitingForMaterial = Object.values(client.materialRequests || {})
     .some(request => request.status === "waiting");
   if (!client.pending && !waitingForMaterial) return "";
+  if(!client.pending && waitingForMaterial)return '<div class="waiting-material" role="status">A aguardar o envio de materiais…</div>';
+  if(client.pending && client.pending.at-nowStamp()>60)return '<div class="waiting-material" role="status">Mensagem enviada · a aguardar resposta</div>';
   return `<div class="bubble typing" role="status"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(client.person.split(" ")[0])} está a escrever…</span></div>`;
 }
 
@@ -136,7 +139,7 @@ function conversationHistory(c,title) {
   let closeIndex=c.closedAt==null?-1:c.messages.findIndex(m=>m.who==="client"&&stamp(m.day,m.minute)===c.closedAt);
   if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
   const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
-  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
   if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
   return html;
 }
@@ -147,7 +150,7 @@ function conversationRow(client, selectedId) {
   const time = latest ? `<time>${formatClock(latest.minute)}</time>` : "";
   const dot = unread ? '<em aria-label="Mensagem por ler">●</em>' : "";
   return action("select", `${clientAvatar(client)}<span class="row-copy"><b>${esc(client.person)}</b>
-    <small class="row-company">${esc(client.company)}${client.referredBy?" · Recomendado":""}</small>${outcomeBadge(conversationOutcome(client))}<span class="snippet">${esc(preview)}</span></span>
+    <small class="row-company">${esc(client.company)}${client.referredBy?" · Recomendado":""}</small>${outcomeBadge(conversationOutcome(client))}<span class="snippet">${client.pending?"A aguardar resposta…":esc(preview)}</span></span>
     <span class="row-meta">${time}${dot}</span>`, `data-id="${client.id}" aria-current="${client.id===selectedId}"`);
 }
 
@@ -184,6 +187,7 @@ function render() {
   else html=inbox(c);
   const prior=document.activeElement?.dataset.act;
   if(restarting && state) html+=`<section class="restart-overlay" role="dialog" aria-modal="true" aria-labelledby="restart-title"><div class="restart-card"><h2 id="restart-title">Recomeçar a simulação?</h2><p>O progresso desta sessão será perdido. Poderá escolher um nível e iniciar uma nova simulação.</p><div class="restart-actions">${action("restart-cancel","Cancelar")}${action("restart-confirm","Recomeçar",'class="primary"')}</div></div></section>`;
+  if(attachmentOpen&&c&&view==="chat")html+=attachmentDialog(c,attachmentOpen);
   root.innerHTML=html;
   if(view==="chat"){
     const sc=document.getElementById("thread"), choices=document.getElementById("choices");
@@ -197,7 +201,8 @@ function render() {
   }
   lastView=view;
   if(restarting)root.querySelector('[data-act="restart-cancel"]')?.focus({preventScroll:true});
-  if(view==="chat" && c?.pending && !showList && !briefing && !restarting && !pendingActionCount() && c.pending.at <= stamp(state.day,END_MINUTE)) {
+  if(attachmentOpen)root.querySelector('[data-act="attachment-close"]')?.focus({preventScroll:true});
+  if(view==="chat" && c?.pending && !showList && !briefing && !restarting && !attachmentOpen && !pendingActionCount() && c.pending.at <= stamp(state.day,END_MINUTE)) {
     replyTimer=setTimeout(()=>{if(!state?.finished && c.pending && !pendingActionCount())advanceTime();},850);
   }
 }
@@ -219,13 +224,15 @@ root.addEventListener("click",e=>{
   if(!state)return;
   const c=getClient(), i=Number(b.dataset.i);
   switch(b.dataset.act){
-    case "restart":restarting=true;return render();
+    case "attachment-open":{const key=b.dataset.key;if(c?.messages.some(m=>dialogueAttachments(c,m).includes(key))){attachmentOpen=key;return render();}return;}
+    case "attachment-close":attachmentOpen=null;return render();
+    case "restart":attachmentOpen=null;restarting=true;return render();
     case "restart-cancel":restarting=false;return render();
     case "restart-confirm":restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
     case "list":briefing=false;showList=true;return render();
     case "brief":briefing=true;return render();
     case "brief-close":briefing=false;return render();
-    case "select":briefing=false;showList=false;return selectClient(b.dataset.id);
+    case "select":attachmentOpen=null;briefing=false;showList=false;return selectClient(b.dataset.id);
     case "choice":return choose(i);
     case "career":return respondCareer(i);
     case "event":return chooseEvent(i);
@@ -276,7 +283,7 @@ root.addEventListener("click",e=>{
     case "close-deal":state.dealReaction=null;state.deferredDeal=c.id;save();return render();
     case "practice":startPractice(reportSkillSummary().improvements[0].key);return advanceTime();
     case "report":return downloadProfessionalReport();
-    case "reset":restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
+    case "reset":attachmentOpen=null;restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
   }
 });
 let swipeStart=null;
@@ -293,6 +300,7 @@ root.addEventListener("pointerup",e=>{
   if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(e.clientY-start.y))moveSlide(dx<0?1:-1);
 });
 root.addEventListener("keydown",e=>{
+  if(attachmentOpen && e.key==="Escape"){attachmentOpen=null;render();return;}
   if(restarting && e.key==="Escape"){restarting=false;render();return;}
   if(briefing && e.key==="Escape"){briefing=false;render();return;}
   if(!gallery || !["ArrowLeft","ArrowRight","Escape"].includes(e.key))return;

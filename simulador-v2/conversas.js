@@ -6,6 +6,47 @@ let briefing = false;
 let restarting = false;
 let attachmentOpen = null;
 let replyTimer = null;
+let previousClock=null,clockChange=null,clockFrame=null;
+function updateClockState(){
+ if(!state){previousClock=null;clockChange=null;return;}
+ const current={state,day:state.day,minute:state.minute};
+ if(previousClock?.state!==state){clockChange=null;}
+ else if(previousClock.day!==current.day||previousClock.minute!==current.minute){
+  const old=previousClock;
+  const elapsed=Math.max(0,stamp(current.day,current.minute)-stamp(old.day,old.minute));
+  const hours=Math.floor(elapsed/60),minutes=elapsed%60;
+  clockChange={from:old.minute,fromDay:old.day,to:current.minute,toDay:current.day,elapsed,changedDay:current.day>old.day,label:current.day>old.day?`Novo dia · Dia ${current.day}`:`+ ${hours?hours+" h ":""}${minutes?minutes+" min":hours?"":"0 min"}`.trim()};
+ }
+ previousClock=current;
+}
+function simulationClock(compact=false){
+ const pct=100*Math.max(0,Math.min(1,(state.minute-START_MINUTE)/(END_MINUTE-START_MINUTE)));
+ const total=state.config.totalDays, day=state.day;
+ const changed=clockChange?.toDay===day&&clockChange?.to===state.minute?clockChange:null;
+ const label=changed?.label||"Tempo virtual";
+ return `<div class="sim-clock ${compact?"compact":""}"><div class="clock-main"><span class="clock-day"><small>DIA</small><b>${String(day).padStart(2,"0")}</b><span>/ ${total}</span></span><span class="clock-divider"></span><div class="clock-time-block"><span class="clock-time" aria-label="Hora virtual ${formatClock()}" aria-live="off"><span data-clock-display aria-hidden="true">${formatClock()}</span></span><span class="clock-elapsed ${changed?.changedDay?"new-day":""}">${esc(label)}</span></div></div><div class="clock-track"><div class="clock-days" aria-label="Progresso: dia ${day} de ${total}">${Array.from({length:total},(_,i)=>`<span class="${i+1<day?"past":i+1===day?"current":""}" title="Dia ${i+1}">${i+1}</span>`).join("")}</div><div class="clock-hours" aria-label="Progresso do dia de trabalho"><span style="width:${pct}%"></span></div></div><span class="sr" role="status">${changed?esc(changed.label)+". ":""}Dia ${day}, ${formatClock()}.</span></div>`;
+}
+function animateClock(){
+ if(clockFrame!==null&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(clockFrame);
+ clockFrame=null;
+ if(!clockChange||typeof requestAnimationFrame!=="function"||typeof performance==="undefined"||typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const change=clockChange;
+ if(change.played)return;
+ const target=root.querySelector("[data-clock-display]");
+ if(!target)return;
+ change.played=true;
+ if(change.changedDay){target.classList.add("clock-day-arrival");return;}
+ if(change.to<=change.from)return;
+ const start=performance.now(),duration=Math.min(600,280+change.elapsed);
+ const tick=now=>{
+  if(!target.isConnected)return;
+  const fraction=Math.min(1,(now-start)/duration);
+  target.textContent=formatClock(Math.round(change.from+(change.to-change.from)*fraction));
+  if(fraction<1)clockFrame=requestAnimationFrame(tick);else{target.textContent=formatClock(change.to);clockFrame=null;}
+ };
+ target.textContent=formatClock(change.from);clockFrame=requestAnimationFrame(tick);
+}
+
 const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>${label}</button>`;
 const brand = '<b class="brand"><i aria-hidden="true">↗</i> Cliente Zero</b>';
 const eyebrow = str => `<small class="eyebrow">${str}</small>`;
@@ -166,29 +207,32 @@ function clientBrief(c) {
   const statusClass=c.status==="won"||c.status==="active"?"good":c.status==="lost"||c.status==="not-closed"?"bad":"neutral";
   const goal=(c.subject||data.goal).split(" — ")[0];
   const row=(label,value,fallback)=>`<div class="brief-row"><span>${label}</span><b>${esc(String(value||fallback))}</b></div>`;
-  return `<section class="brief-overlay" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="brief-card"><header class="brief-header">${projectLogo(c,"brief-logo")}<div class="brief-identity"><h2 id="brief-title">${esc(c.company)}</h2><small>${esc(sector)}</small><span class="brief-status ${statusClass}">${esc(status)}</span></div>${action("brief-close","×",'class="brief-close" aria-label="Fechar ficha do cliente"')}</header><div class="brief-fields">${row("Objetivo",goal,"Por descobrir")}${row("Prazo",deadline,"Por descobrir")}${row("Orçamento",knownBudget,"Por descobrir")} ${row("Público-alvo",stage>=2?data.audience:null,"Por definir")}</div>${clientCommitments(c).length?`<div class="brief-memory"><strong>Compromissos da conversa</strong>${clientCommitments(c).slice(-3).map(o=>`<p><small>Dia ${o.day} · ${esc(o.label)}</small>${esc(o.text)}</p>`).join("")}</div>`:""}</div></section>`;
+  return `<section class="brief-overlay" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="brief-card"><header class="brief-header">${projectLogo(c,"brief-logo")}<div class="brief-identity"><h2 id="brief-title">${esc(c.company)}</h2><small>${esc(sector)}</small><span class="brief-status ${statusClass}">${esc(status)}</span></div>${action("brief-close","×",'class="brief-close" aria-label="Fechar detalhes do cliente"')}</header><div class="brief-fields">${row("Objetivo",goal,"Por descobrir")}${row("Prazo",deadline,"Por descobrir")}${row("Orçamento",knownBudget,"Por descobrir")} ${row("Público-alvo",stage>=2?data.audience:null,"Por definir")}</div>${clientCommitments(c).length?`<div class="brief-memory"><strong>Compromissos da conversa</strong>${clientCommitments(c).slice(-3).map(o=>`<p><small>Dia ${o.day} · ${esc(o.label)}</small>${esc(o.text)}</p>`).join("")}</div>`:""}</div></section>`;
 }
 function inbox(c) {
   const contacts=visibleClients();
   const title=c?esc(c.person):"Conversas";
-  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}<div class="bar-actions"><span>Dia ${state.day}/${state.config.totalDays} · ${formatClock()}</span>${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div><div class="day-progress" aria-label="Dia ${state.day} de ${state.config.totalDays}">${Array.from({length:state.config.totalDays},(_,i)=>`<i class="${i<state.day?"done":""}"></i>`).join("")}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+(conversationOutcome(c)?.label||mood(c)[1]):"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c)+"<span>Ficha</span>",'class="brief-button" aria-label="Abrir ficha do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?conversationHistory(c,title):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
+  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}${simulationClock()}<div class="bar-actions">${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+(conversationOutcome(c)?.label||mood(c)[1]):"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c),'class="brief-button logo-details" aria-label="Ver detalhes de ' +esc(c.company)+'" title="Detalhes do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?conversationHistory(c,title):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} tarefas pendentes</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
 }
 function render() {
   clearTimeout(replyTimer);
+  updateClockState();
   const c=state && (getClient()||visibleClients()[0]);
   if(c && state.selected!==c.id) state.selected=c.id;
   let view="chat", html;
   if(!state){view="welcome"; html=welcome();}
   else if(state.outcomes?.length){view="outcome-"+state.outcomes[0].id;html=outcomeScreen(state.outcomes[0]);}
   else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1><div class="report-metrics"><div><b>${won}/${state.clients.length}</b><small>Clientes conquistados</small></div><div><b>${evaluated?Math.round(100*state.decisionHistory.filter(x=>x.isBest).length/evaluated)+"%":"—"}</b><small>Decisões alinhadas</small></div></div><h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${careerReportSection()}${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
-  else if(state.dayReview){view="review";html=`<section class="page">${eyebrow("FECHO DO DIA "+state.dayReview.day)}<h1>Dia concluído.</h1><p>${esc(state.dayReview.items[0]?.lesson|| (state.dayReview.activityCount?"Respondeste aos teus clientes.":"Hoje não enviaste respostas."))}</p>${action("review","Continuar →",'class="primary"')}</section>`;}
+  else if(state.dayReview){view="review";html=`<section class="page day-review">${eyebrow("FECHO DO DIA "+state.dayReview.day)}<h1>Dia concluído.</h1>${state.day>state.dayReview.day?`<div class="day-transition"><span>Dia ${state.dayReview.day} concluído</span><b>Dia ${state.day} · ${formatClock()}</b><small>Começa uma nova jornada de trabalho</small></div>`:""}<p>${esc(state.dayReview.items[0]?.lesson|| (state.dayReview.activityCount?"Respondeste aos teus clientes.":"Hoje não enviaste respostas."))}</p>${action("review","Continuar →",'class="primary"')}</section>`;}
   else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !careerReady(c) && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
   else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
   else html=inbox(c);
   const prior=document.activeElement?.dataset.act;
   if(restarting && state) html+=`<section class="restart-overlay" role="dialog" aria-modal="true" aria-labelledby="restart-title"><div class="restart-card"><h2 id="restart-title">Recomeçar a simulação?</h2><p>O progresso desta sessão será perdido. Poderá escolher um nível e iniciar uma nova simulação.</p><div class="restart-actions">${action("restart-cancel","Cancelar")}${action("restart-confirm","Recomeçar",'class="primary"')}</div></div></section>`;
+  if(state&&(["deal","reaction","gallery","review"].includes(view)||view.startsWith("outcome-")))html=`<div class="secondary-clock">${simulationClock(true)}</div>`+html;
   if(attachmentOpen&&c&&view==="chat")html+=attachmentDialog(c,attachmentOpen);
   root.innerHTML=html;
+  animateClock();
   if(view==="chat"){
     const sc=document.getElementById("thread"), choices=document.getElementById("choices");
     sc.scrollTop=sc.scrollHeight;

@@ -1,5 +1,14 @@
 /* Cliente Zero — final presentation and daily review, no external services. */
 let polishToasts=[],polishToastSession=null,polishSoundContext=null,lastSoundAt=0;
+simple=function(text){
+ return String(text)
+  .replace(/Antes de confirmar, preciso de validar entregáveis, materiais disponíveis e data exata\./gi,"Antes de confirmar, preciso de perceber os materiais disponíveis, as entregas e a data.")
+  .replace(/entregáveis/gi,"materiais a entregar")
+  .replace(/Como começarias\?/g,"Como começaria?")
+  .replace(/Como gostarias de avançar\?/g,"Como gostaria de avançar?")
+  .replace(/Podias explicar/g,"Pode explicar")
+  .replace(/Podias esclarecer/g,"Pode esclarecer");
+};
 function polishSound(kind="notification"){
  if(!soundEnabled||typeof window==="undefined")return;
  try{

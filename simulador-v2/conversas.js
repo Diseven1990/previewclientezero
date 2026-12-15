@@ -48,7 +48,7 @@ function animateClock(){
 }
 
 const action = (name, label, extra="") => `<button data-act="${name}" ${extra}>${label}</button>`;
-const brand = '<b class="brand cz-brand" aria-label="Cliente Zero"><svg class="cz-monogram" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect width="44" height="44" rx="10" fill="currentColor"/><path d="M20.5 12.2a11.4 11.4 0 1 0 0 19.6" stroke="var(--cz-mark-ink,#17382f)" stroke-width="4.2" stroke-linecap="square"/><rect x="24" y="11.5" width="12.5" height="21" rx="6.25" stroke="var(--cz-mark-ink,#17382f)" stroke-width="3.6"/></svg><span class="cz-wordmark"><span>Cliente</span><strong>Zero</strong></span></b>';
+const brand = '<b class="brand cz-brand cz-typographic" aria-label="Cliente Zero">Cliente Zero</b>';
 const eyebrow = str => `<small class="eyebrow">${str}</small>`;
 function welcome() {
   const levels=[
@@ -222,7 +222,8 @@ function render() {
   let view="chat", html;
   if(!state){view="welcome"; html=welcome();}
   else if(state.outcomes?.length){view="outcome-"+state.outcomes[0].id;html=outcomeScreen(state.outcomes[0]);}
-  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1>${finalRecognition()}<h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${careerReportSection()}${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small>${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}</section>`;}
+  else if(state.finished&&focusPractice?.stateRef===state){view="practice";html=focusPracticeView();}
+  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1>${finalRecognition()}<h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${careerReportSection()}${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small><div class="final-actions">${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}${action("practice","Treinar "+esc(practiceTarget().label),'class="practice-launch"')}</div></section>`;}
   else if(state.dayReview){view="review";html=polishDailyReview();}
   else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !careerReady(c) && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
   else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
@@ -328,9 +329,13 @@ root.addEventListener("click",e=>{
       save();return render();
     }
     case "close-deal":state.dealReaction=null;state.deferredDeal=c.id;save();return render();
-    case "practice":startPractice(reportSkillSummary().improvements[0].key);return advanceTime();
+    case "practice":return beginFocusPractice(practiceTarget().key);
+    case "practice-choice":return chooseFocusPractice(i);
+    case "practice-next":return advanceFocusPractice();
+    case "practice-back":focusPractice=null;return render();
+    case "practice-retry":return beginFocusPractice(focusPractice?.key||practiceTarget().key);
     case "report":return downloadProfessionalReport();
-    case "reset":attachmentOpen=null;restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
+    case "reset":focusPractice=null;attachmentOpen=null;restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
   }
 });
 let swipeStart=null;

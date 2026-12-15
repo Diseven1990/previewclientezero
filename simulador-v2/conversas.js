@@ -181,16 +181,16 @@ function conversationHistory(c,title) {
   let closeIndex=c.closedAt==null?-1:c.messages.findIndex(m=>m.who==="client"&&stamp(m.day,m.minute)===c.closedAt);
   if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
   const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
-  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}" data-message-index="${i}" tabindex="-1"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}" data-message-index="${i}" tabindex="-1"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${voiceMessageMarkup(c,m,i)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===closeIndex?marker(closed):""}`).join("");
   if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
   return html;
 }
 function conversationRow(client, selectedId) {
   const latest = client.messages.at(-1);
-  const unread = client.unread && client.id !== selectedId;
+  const unread = unreadMessages(client,selectedId);
   const preview = latest ? (latest.who === "player" ? "Você: " : "") + latest.text : client.subject;
   const time = latest ? `<time>${formatClock(latest.minute)}</time>` : "";
-  const dot = unread ? '<em aria-label="Mensagem por ler">●</em>' : "";
+  const dot = unread ? `<em class="unread-count" aria-label="${unread} ${unread===1?"mensagem por ler":"mensagens por ler"}">${unread>99?"99+":unread}</em>` : "";
   return action("select", `${clientAvatar(client)}<span class="row-copy"><b>${esc(client.person)}</b>
     <small class="row-company">${esc(client.company)}${client.referredBy?" · Recomendado":""}</small>${outcomeBadge(conversationOutcome(client))}<span class="snippet">${client.pending?"A aguardar resposta…":esc(preview)}</span></span>
     <span class="row-meta">${time}${dot}</span>`, `data-id="${client.id}" aria-current="${client.id===selectedId}"`);
@@ -212,19 +212,22 @@ function clientBrief(c) {
 }
 function inbox(c) {
   const contacts=visibleClients();
+  if(c&&!showList)inboxRead(c);
+  for(const client of contacts)if(!client.unread)client.readIncoming=inboxIncoming(client);
   const title=c?esc(c.person):"Conversas";
-  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}${simulationClock()}<div class="bar-actions">${soundToggleButton()}${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small><nav aria-label="Clientes">${contacts.map(client=>conversationRow(client,c?.id)).join("")}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+(conversationOutcome(c)?.label||mood(c)[1]):"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c),'class="brief-button logo-details" aria-label="Ver detalhes de ' +esc(c.company)+'" title="Detalhes do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?conversationHistory(c,title):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} ${pendingActionCount()===1?"tarefa pendente":"tarefas pendentes"}</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
+  return `<div class="workspace ${showList?"listing":""}"><header class="bar">${brand}${simulationClock()}<div class="bar-actions">${soundToggleButton()}${action("restart","<span aria-hidden=\"true\">↻</span> Recomeçar",'class="restart-button"')}</div></header><aside class="rail"><h2>Conversas</h2><small>${difficultyProfiles[state.difficulty].label} · ${contacts.length} de ${state.config.clientCount} clientes</small>${inboxControls(contacts,showList?null:c?.id)}<nav aria-label="Clientes">${inboxRows(contacts,showList?null:c?.id)}</nav></aside><section class="chat"><header class="contact">${action("list","‹"+(contacts.filter(x=>x.unread&&x.id!==c?.id).length||""),'class="back" aria-label="Lista de clientes"')}${c?portrait(c):""}<div class="contact-identity"><h2>${title}</h2><small>${c?esc(c.company)+" · "+(conversationOutcome(c)?.label||mood(c)[1]):"A aguardar o primeiro contacto"}</small></div>${c?action("brief",projectLogo(c),'class="brief-button logo-details" aria-label="Ver detalhes de ' +esc(c.company)+'" title="Detalhes do cliente"'):""}</header><div class="scroll" id="thread" tabindex="0" aria-label="Histórico e respostas">${c?conversationHistory(c,title):""}${typingIndicator(c)}<div class="decisions" id="choices" tabindex="-1">${state.lastDecisionSignal?.clientId===c?.id&&state.lastDecisionSignal?`<p class="tip">${esc(state.lastDecisionSignal.detail)}</p>`:""}${c?decision(c):action("wait","Aguardar primeiro contacto →")}</div></div><footer><span>${pendingActionCount()} ${pendingActionCount()===1?"tarefa pendente":"tarefas pendentes"}</span>${action("advance","Continuar",'class="primary"')}</footer></section>${briefing&&c?clientBrief(c):""}</div>`;
 }
 function render() {
   clearTimeout(replyTimer);
   updateClockState();
+  syncInboxSession();
   const c=state && (getClient()||visibleClients()[0]);
   if(c && state.selected!==c.id) state.selected=c.id;
   let view="chat", html;
   if(!state){view="welcome"; html=welcome();}
   else if(state.outcomes?.length){view="outcome-"+state.outcomes[0].id;html=outcomeScreen(state.outcomes[0]);}
   else if(state.finished&&focusPractice?.stateRef===state){view="practice";html=focusPracticeView();}
-  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1>${finalRecognition()}<h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${careerReportSection()}${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small><div class="final-actions">${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}${action("practice","Treinar "+esc(practiceTarget().label),'class="practice-launch"')}</div></section>`;}
+  else if(state.finished){view="results";const skills=reportSkillSummary(), won=state.clients.filter(c=>c.status==="won").length, evidence=professionalEvidence();const evaluated=state.decisionHistory.length;html=`<section class="page report-page">${brand}<h1>Resultado da simulação</h1>${finalRecognition()}<h2>Resumo comercial</h2><div class="report-metrics commercial-metrics"><div><b>${formatEuro(commercialSummary().closed)}</b><small>Valor de negócios fechados</small></div><div><b>${formatEuro(commercialSummary().lost)}</b><small>Propostas perdidas</small></div><div><b>${commercialSummary().conversion}%</b><small>Taxa de conversão</small></div><div><b>${commercialSummary().referrals}</b><small>Contactos por recomendação</small></div></div><small>Valores simulados das propostas enviadas, não pagamentos reais.</small>${careerReportSection()}${achievementSection()}${performanceComparison()}${reviewSection()}<h2>Competências</h2>${skills.all.map(s=>`<div class="skill-result"><span>${esc(s.label)}</span><b>${s.score}/100</b><div><i style="width:${s.score}%"></i></div></div>`).join("")}<h2>O que melhorar</h2><p>${esc(feedbackLessons[skills.improvements[0].key])}</p><h2>Clientes</h2>${state.clients.map(c=>`<p class="result-client">${esc(c.company)} <b>${esc(reportStatusLabel(c))}</b></p>`).join("")}<small>Indicadores de aprendizagem, não constituem uma nota.</small><div class="final-actions">${action("report","Guardar relatório",'class="primary"')}${action("reset","Nova simulação")}${action("practice","Treinar "+esc(practiceTarget().label),'class="practice-launch"')}</div></section>`;}
   else if(state.dayReview){view="review";html=polishDailyReview();}
   else if(c && (state.dealReaction?.id===c.id || (c.status==="active" && !c.pending && c.waitingSince && c.node===c.nodes.length-1 && state.currentEvent?.clientId!==c.id && !careerReady(c) && !showList && state.deferredDeal!==c.id))){view=state.dealReaction?"reaction":"deal";html=negotiation(c);}
   else if(gallery && gallery.id===c?.id){view="gallery";html=contentGallery(c);}
@@ -234,6 +237,7 @@ function render() {
   if(state&&(["deal","reaction","gallery","review"].includes(view)||view.startsWith("outcome-")))html=`<div class="secondary-clock">${simulationClock(true)}${soundToggleButton()}</div>`+html;
   if(view==="chat"&&!briefing&&!restarting&&!attachmentOpen)html+=polishToastMarkup();
   if(attachmentOpen&&c&&view==="chat")html+=attachmentDialog(c,attachmentOpen);
+  if(view!=="chat")stopClientVoice();
   root.innerHTML=html;
   scheduleToastExpiry();
   animateClock();
@@ -262,6 +266,7 @@ function render() {
     replyTimer=setTimeout(()=>{if(!state?.finished && c.pending && !pendingActionCount())advanceTime();},850);
   }
 }
+root.addEventListener("input",e=>{if(e.target.id==="inbox-search"){inboxQuery=e.target.value;updateInboxRows();}});
 root.addEventListener("change",e=>{
   if(e.target.name!=="level"||!Object.hasOwn(sessionProfiles,e.target.value))return;
   selectedDifficulty=e.target.value;
@@ -285,18 +290,21 @@ root.addEventListener("click",e=>{
     case "attachment-close":attachmentOpen=null;return render();
     case "restart":attachmentOpen=null;restarting=true;return render();
     case "restart-cancel":restarting=false;return render();
-    case "restart-confirm":restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
-    case "list":briefing=false;showList=true;return render();
+    case "restart-confirm":stopClientVoice();restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
+    case "list":stopClientVoice();briefing=false;showList=true;return render();
     case "brief":briefing=true;return render();
     case "brief-close":briefing=false;return render();
     case "toast-open":{
+      stopClientVoice();
       const item=polishToasts.find(t=>t.id===b.dataset.toastId);
       if(!item||!getClient(item.clientId))return;
       jumpMessage=item;polishToasts=polishToasts.filter(t=>t.id!==item.id);
       showList=false;briefing=false;attachmentOpen=null;gallery=null;state.deferredDeal=item.clientId;
       return selectClient(item.clientId);
     }
-    case "select":jumpMessage=null;attachmentOpen=null;briefing=false;showList=false;return selectClient(b.dataset.id);
+    case "inbox-filter":inboxFilter=b.dataset.filter;return render();
+    case "voice-play":return playClientVoice(i,b);
+    case "select":stopClientVoice();jumpMessage=null;attachmentOpen=null;briefing=false;showList=false;return selectClient(b.dataset.id);
     case "choice":return choose(i);
     case "career":return respondCareer(i);
     case "event":return chooseEvent(i);
@@ -351,7 +359,7 @@ root.addEventListener("click",e=>{
     case "practice-back":focusPractice=null;return render();
     case "practice-retry":return beginFocusPractice(focusPractice?.key||practiceTarget().key);
     case "report":return downloadProfessionalReport();
-    case "reset":focusPractice=null;attachmentOpen=null;restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
+    case "reset":stopClientVoice();focusPractice=null;attachmentOpen=null;restarting=false;showList=false;briefing=false;gallery=null;return resetGame();
   }
 });
 let swipeStart=null;

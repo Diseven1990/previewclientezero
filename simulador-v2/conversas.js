@@ -281,12 +281,21 @@ root.addEventListener("submit",e=>{
   selectedDifficulty=Object.hasOwn(difficultyProfiles,level)?level:"professional";sessionStore.setItem(DIFFICULTY_KEY,selectedDifficulty);
   newGame(selectedDifficulty==="guided"?"quick":"full",selectedDifficulty); advanceTime();
 });
+for(const event of ["loadedmetadata","timeupdate","play","pause","ended"]){
+  root.addEventListener(event,e=>{
+    if(e.target.matches?.("audio.recorded-voice"))refreshVoicePlayer(e.target);
+  },true);
+}
+root.addEventListener("input",e=>{
+  if(e.target.matches?.(".voice-seek"))seekRecordedVoice(e.target);
+});
 root.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(!b)return;
   if(b.dataset.act==="sound"){toggleSound();return;}
   if(!state)return;
   const c=getClient(), i=Number(b.dataset.i);
   switch(b.dataset.act){
+    case "voice-toggle":return toggleRecordedVoice(b);
     case "attachment-open":{const key=b.dataset.key;if(c?.messages.some(m=>dialogueAttachments(c,m).includes(key))){attachmentOpen=key;return render();}return;}
     case "attachment-close":attachmentOpen=null;return render();
     case "restart":attachmentOpen=null;restarting=true;return render();

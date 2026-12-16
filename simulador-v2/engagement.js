@@ -76,12 +76,12 @@ function clientVoiceGender(client){
 }
 const recordedClientNotes = {
  female: [
-  { file:"ines.mp3", text:"Olá, bom dia! Antes de avançarmos, gostava de perceber o que está incluído na proposta." },
-  { file:"ines-prioridades.mp3", text:"Olá! Ainda estamos a afinar algumas ideias cá dentro. Podemos começar por alinhar o que é mais importante?" }
+  { file:"ines.mp3", seconds:5.808, text:"Olá, bom dia! Antes de avançarmos, gostava de perceber o que está incluído na proposta." },
+  { file:"ines-prioridades.mp3", seconds:7.056, text:"Olá! Ainda estamos a afinar algumas ideias cá dentro. Podemos começar por alinhar o que é mais importante?" }
  ],
  male: [
-  { file:"cristiano-briefing.mp3", text:"Olá, tudo bem? Antes de avançarmos, queria perceber que informações precisa da nossa parte." },
-  { file:"cristiano.mp3", afterProposal:true, text:"Olá! Estive a ver a proposta. Antes de decidir, gostava de saber quando é que podíamos começar." }
+  { file:"cristiano-briefing.mp3", seconds:7.248, text:"Olá, tudo bem? Antes de avançarmos, queria perceber que informações precisa da nossa parte." },
+  { file:"cristiano.mp3", seconds:7.512, afterProposal:true, text:"Olá! Estive a ver a proposta. Antes de decidir, gostava de saber quando é que podíamos começar." }
  ]
 };
 function sessionVoiceClients(model) {
@@ -106,9 +106,72 @@ function recordedClientNote(client) {
  if(note.afterProposal&&proposalIndex<0)return null;
  const messageIndex=messages.findIndex((m,i)=>i>proposalIndex&&m.who==="client");
  if(messageIndex<0)return null;
- const html=`<article class="bubble" aria-label="Mensagem de voz de ${esc(client.person)}"><div class="voice-note"><small class="voice-meta">Mensagem de voz</small><audio class="recorded-voice" controls preload="none" src="assets/voice/${note.file}" aria-label="Ouvir mensagem de ${esc(client.person)}"></audio><details class="voice-transcript"><summary>Ver transcrição</summary><p>${esc(note.text)}</p></details></div><time>${formatClock(messages[messageIndex].minute)}</time></article>`;
+ const name=esc(client.person);
+ const contour=[4,6,9,16,23,14,9,12,25,19,12,6,14,22,17,7,10,19,24,16,8,11,21,15,7,4];
+ const bars=contour.map(height=>`<i style="--height:${height}px"></i>`).join("");
+ const html=`<article class="bubble voice-bubble" aria-label="Mensagem de voz de ${name}">
+  <div class="voice-note">
+   <div class="voice-player">
+    ${action("voice-toggle",'<span aria-hidden="true"></span>',`class="voice-play" aria-label="Reproduzir mensagem de ${name}"`)}
+    <div class="voice-track">
+     <div class="voice-wave" aria-hidden="true">${bars}</div>
+     <input class="voice-seek" type="range" min="0" max="${note.seconds}" value="0" step="0.05" aria-label="Posição da mensagem de voz">
+    </div>
+    <div class="voice-avatar" aria-hidden="true">${clientAvatar(client,"voice-photo")}</div>
+    <small class="voice-duration">${voiceTime(note.seconds)}</small>
+   </div>
+   <audio class="recorded-voice" hidden preload="none" src="assets/voice/${note.file}"></audio>
+   <div class="voice-status" role="status"></div>
+   <details class="voice-transcript"><summary>Ver transcrição</summary><p>${esc(note.text)}</p></details>
+  </div>
+  <time>${formatClock(messages[messageIndex].minute)}</time>
+ </article>`;
  return {messageIndex,html};
 }
 function stopClientVoice(){
  document.querySelectorAll?.("audio.recorded-voice").forEach(audio=>audio.pause());
+}
+
+
+function voiceTime(seconds){
+ const whole=Math.floor(seconds);
+ return `${Math.floor(whole/60)}:${String(whole%60).padStart(2,"0")}`;
+}
+function refreshVoicePlayer(audio){
+ const note=audio.closest(".voice-note");
+ if(!note)return;
+ const player=note.querySelector(".voice-player");
+ const button=note.querySelector(".voice-play");
+ const seek=note.querySelector(".voice-seek");
+ const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Number(seek.max);
+ const position=Math.min(audio.currentTime,duration);
+ const playing=!audio.paused&&!audio.ended;
+ seek.max=duration;
+ seek.value=position;
+ seek.setAttribute("aria-valuetext",`${voiceTime(position)} de ${voiceTime(duration)}`);
+ button.setAttribute("aria-label",playing?"Pausar mensagem de voz":"Reproduzir mensagem de voz");
+ player.classList.toggle("playing",playing);
+ note.querySelector(".voice-duration").textContent=voiceTime(position>0&&!audio.ended?position:duration);
+ const bars=note.querySelectorAll(".voice-wave i");
+ bars.forEach((bar,index)=>bar.classList.toggle("played",!audio.ended&&position/duration>(index+.5)/bars.length));
+}
+function toggleRecordedVoice(button){
+ const note=button.closest(".voice-note");
+ const audio=note?.querySelector("audio");
+ if(!audio)return;
+ if(!audio.paused){audio.pause();return;}
+ stopClientVoice();
+ note.querySelector(".voice-status").textContent="";
+ if(audio.ended)audio.currentTime=0;
+ audio.play().catch(error=>{
+  if(error.name==="AbortError"||!audio.paused||!audio.isConnected)return;
+  note.querySelector(".voice-status").textContent="Não foi possível reproduzir. Pode ler a transcrição.";
+  refreshVoicePlayer(audio);
+ });
+}
+function seekRecordedVoice(seek){
+ const audio=seek.closest(".voice-note")?.querySelector("audio");
+ if(!audio)return;
+ audio.currentTime=Number(seek.value);
+ refreshVoicePlayer(audio);
 }

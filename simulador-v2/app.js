@@ -1369,7 +1369,7 @@ function deliverTimeline() {
         client.unread = true;
         pushNotification(client, `${client.person} respondeu ao imprevisto`);
       } else if (pending.detourOnly) {
-        client.messages.push({ who: "client", text: pending.reply, day: stampDay(pending.at), minute: pending.at % 1440 });
+        client.messages.push({ who: "client", text: pending.reply, day: stampDay(pending.at), minute: pending.at % 1440, ...(pending.proposal ? {proposalRevision:true} : {}) });
         client.waitingSince = pending.at;
         client.unread = true;
         pushNotification(client, `${client.person} pediu mais clareza`);

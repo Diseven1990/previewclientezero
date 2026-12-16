@@ -91,6 +91,23 @@ function sessionVoiceClients(model) {
  return initialClients.map(client=>({client, score:stableHash(seed+":"+client.id+":voice-order")}))
   .sort((a,b)=>a.score-b.score).slice(0,limit).map(entry=>entry.client);
 }
+function recordedVoiceMessageIndex(note,client){
+ const messages=client.messages;
+ const proposalIndex=messages.findIndex(message=>message.who==="player"&&
+  (message.commercialProposal||/^(Proposta comercial:|Após rever as condições, confirmo a proposta comercial:)/.test(message.text)));
+ if(note.afterProposal){
+  if(proposalIndex<0)return -1;
+  return messages.findIndex((message,index)=>index>proposalIndex&&message.proposalRevision===true);
+ }
+ const firstReply=messages.findIndex(message=>message.who==="player");
+ if(firstReply<0||firstReply===proposalIndex)return -1;
+ return messages.findIndex((message,index)=>index>firstReply&&(proposalIndex<0||index<proposalIndex)&&
+  message.who==="client"&&!message.dialogueReminder&&!message.materialUpdate&&!message.attachments?.length&&
+  !message.event&&!message.careerCampaign&&!message.careerCompetition&&!message.careerReturn&&!message.referral&&
+  (client.closedAt==null||stamp(message.day,message.minute)<client.closedAt)&&
+  !/vou procurar outra pessoa|avancei com outra pessoa|não conseguimos avançar/i.test(message.text));
+}
+
 function recordedClientNote(client) {
  const gender=clientVoiceGender(client);
  const selected=sessionVoiceClients(state).filter(candidate=>clientVoiceGender(candidate)===gender);
@@ -100,11 +117,7 @@ function recordedClientNote(client) {
  const offset=(stableHash(selected.map(candidate=>candidate.id).join(":")+":voice-clip")>>>16)%notes.length;
  const note=notes[(slot+offset)%notes.length];
  const messages=client.messages;
- const proposalIndex=note.afterProposal
-  ? messages.findIndex(m=>m.who==="player"&&/^(Proposta comercial:|Após rever as condições, confirmo a proposta comercial:)/.test(m.text))
-  : -1;
- if(note.afterProposal&&proposalIndex<0)return null;
- const messageIndex=messages.findIndex((m,i)=>i>proposalIndex&&m.who==="client");
+ const messageIndex=recordedVoiceMessageIndex(note,client);
  if(messageIndex<0)return null;
  const name=esc(client.person);
  const contour=[4,6,9,16,23,14,9,12,25,19,12,6,14,22,17,7,10,19,24,16,8,11,21,15,7,4];
@@ -113,12 +126,14 @@ function recordedClientNote(client) {
   <div class="voice-note">
    <div class="voice-player">
     ${action("voice-toggle",'<span aria-hidden="true"></span>',`class="voice-play" aria-label="Reproduzir mensagem de ${name}"`)}
-    <div class="voice-track">
-     <div class="voice-wave" aria-hidden="true">${bars}</div>
-     <input class="voice-seek" type="range" min="0" max="${note.seconds}" value="0" step="0.05" aria-label="Posição da mensagem de voz">
+    <div class="voice-body">
+     <div class="voice-track">
+      <div class="voice-wave" aria-hidden="true">${bars}</div>
+      <input class="voice-seek" type="range" min="0" max="${note.seconds}" value="0" step="0.05" aria-label="Posição da mensagem de voz">
+     </div>
+     <small class="voice-duration">${voiceTime(note.seconds)}</small>
     </div>
     <div class="voice-avatar" aria-hidden="true">${clientAvatar(client,"voice-photo")}</div>
-    <small class="voice-duration">${voiceTime(note.seconds)}</small>
    </div>
    <audio class="recorded-voice" hidden preload="none" src="assets/voice/${note.file}"></audio>
    <div class="voice-status" role="status"></div>

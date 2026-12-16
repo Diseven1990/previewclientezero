@@ -310,27 +310,28 @@ button.polish-toast.message-banner:hover{background:rgba(255,255,255,.98);border
 /* Compact inbox search and filters, with actual per-client unread counters. */
 .inbox-tools{display:grid;gap:7px;padding:10px 9px 5px}.inbox-search{display:flex;align-items:center;gap:6px;border:1px solid #dbe7dd;background:#f5f8f5;border-radius:9px;padding:6px 8px;color:#537263}.inbox-search svg{flex:none}.inbox-search input{min-width:0;width:100%;border:0;background:transparent;outline:0;color:#194334;font:inherit;font-size:.81rem}.inbox-search:focus-within{outline:2px solid #83b697}.inbox-filters{display:flex;flex-wrap:wrap;gap:4px}.inbox-filter{padding:4px 6px;min-height:28px;border-radius:6px!important;border:1px solid #dde8e0!important;font-size:.68rem!important;font-weight:650!important;background:#fff!important;color:#436554!important;white-space:nowrap;display:inline-flex!important;width:auto!important;gap:3px!important}.inbox-filter.active{background:#dbecdf!important;color:#165a39!important;border-color:#aacdb3!important}.inbox-filter span{font-size:.63rem;opacity:.8}.rail nav{margin-top:7px}.row-meta .unread-count{display:grid;place-items:center;min-width:18px;min-height:18px;padding:1px 4px;background:#277c51;color:white!important;border-radius:10px;font-size:.68rem;font-style:normal;font-weight:750;line-height:1}.inbox-empty{padding:16px 10px;font-size:.8rem;color:#587465;text-align:center}
 .achievement-section,.progress-comparison{margin:15px 0}.achievement-section h2 small{display:inline;font-size:.78rem;color:var(--mute);font-weight:600}.achievement-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.achievement{border:1px solid #dce8df;border-radius:10px;background:white;padding:11px;display:grid;gap:4px;min-width:0}.achievement>span{width:32px;height:32px;border-radius:9px;background:#e4f1e7;color:#176a43;font-weight:900;font-size:1.4rem;display:grid;place-items:center}.achievement.locked>span{background:#ebefeb;color:#829184}.achievement b{font-size:.85rem}.achievement small{font-size:.74rem}.achievement em{font-size:.69rem;font-style:normal;color:#237b50;font-weight:700}.achievement.locked em{color:#78897f}.progress-comparison>p{font-size:.85rem;color:#4d6557}.compare-grid{display:grid;gap:6px}.compare-metric{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;background:white;border:1px solid #dce7df;padding:10px;border-radius:9px;align-items:center}.compare-metric>small{font-size:.78rem}.compare-metric>div{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:.85rem;color:#658074}.compare-metric b{color:#185f42}.compare-metric em{font-size:.72rem;font-style:normal;grid-column:2;text-align:right;font-weight:750}.compare-metric em.up{color:#18734a}.compare-metric em.down{color:#a24748}.progress-comparison>small{font-size:.73rem;margin-top:8px}
-.voice-bubble { width:min(310px,100%); }
+.voice-bubble { width:min(310px,100%); white-space:normal; }
 .voice-note { display:grid; gap:5px; width:100%; min-width:0; }
-.voice-player { display:grid; grid-template-columns:44px minmax(0,1fr) 36px; grid-template-rows:34px 14px; align-items:center; gap:0 10px; padding:6px 8px; border-radius:12px; background:#edf5ef; }
-.voice-play { grid-row:1 / 3; width:44px; height:44px; min-width:44px; border:0; border-radius:12px; padding:0; display:grid; place-items:center; background:#225d45; color:#fff; cursor:pointer; }
+.voice-player { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:12px; background:#edf5ef; }
+.voice-play { flex:0 0 44px; width:44px; height:44px; border:0; border-radius:12px; padding:0; display:grid; place-items:center; background:#225d45; color:#fff; cursor:pointer; }
+.voice-body { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:3px; }
 .voice-play:hover { background:#194a36; }
 .voice-play span { width:13px; height:14px; background:currentColor; clip-path:polygon(15% 0,100% 50%,15% 100%); }
 .voice-player.playing .voice-play span { clip-path:none; background:linear-gradient(to right,currentColor 35%,transparent 35% 65%,currentColor 65%); }
 .voice-track { position:relative; min-width:0; height:34px; border-radius:6px; }
-.voice-wave { height:100%; display:flex; align-items:center; justify-content:space-between; gap:2px; pointer-events:none; }
-.voice-wave i { flex:1; min-width:1px; max-width:4px; height:var(--height); border-radius:4px; background:#829d8b; }
+.voice-wave { height:100%; display:flex; align-items:center; justify-content:space-between; gap:clamp(0px,.45vw,2px); pointer-events:none; }
+.voice-wave i { flex:1; min-width:0; max-width:4px; height:var(--height); border-radius:4px; background:#829d8b; }
 .voice-wave i.played { background:#225d45; }
 .voice-seek { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .voice-track:focus-within,.voice-play:focus-visible { outline:2px solid #225d45; outline-offset:3px; }
-.voice-avatar { grid-column:3; grid-row:1 / 3; width:36px; height:36px; }
+.voice-avatar { flex:0 0 36px; width:36px; height:36px; }
 .voice-avatar .voice-photo { width:100%; height:100%; border-radius:10px; object-fit:cover; display:grid; place-items:center; }
-.voice-duration { grid-column:2; grid-row:2; font-size:.72rem; color:#385d4c; font-variant-numeric:tabular-nums; align-self:start; }
+.voice-duration { display:block; position:static; line-height:1.15; font-size:.72rem; color:#385d4c; font-variant-numeric:tabular-nums; }
 .voice-transcript { font-size:.85rem; padding-top:4px; }
 .voice-transcript summary { cursor:pointer; font-size:.76rem; color:#206348; font-weight:700; }
 .voice-transcript p { margin:6px 0; white-space:pre-line; font-size:.93rem; line-height:1.45; }
 .voice-status:not(:empty) { font-size:.77rem; color:#345d46; }
-@media(max-width:380px){.voice-player{gap:0 6px}.voice-wave{gap:1px}}
+@media(max-width:380px){.voice-player{gap:6px}.voice-wave{gap:1px}}
 @media(max-width:690px){.inbox-tools{padding:8px 12px 5px}.inbox-filter{font-size:.75rem!important;min-height:33px;padding:5px 8px}.inbox-search input{font-size:.9rem}.achievement-grid{gap:6px}.achievement{padding:9px}}
 
 

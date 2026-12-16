@@ -87,7 +87,7 @@ const recordedClientNotes = {
 function sessionVoiceClients(model) {
  const initialClients=model.clients.slice(0,model.config.baseClientCount ?? model.config.clientCount);
  const seed=initialClients.map(client=>client.id).join(":");
- const limit=stableHash(seed+":voice-count")%4;
+ const limit=(stableHash(seed+":voice-count")>>>16)%4;
  return initialClients.map(client=>({client, score:stableHash(seed+":"+client.id+":voice-order")}))
   .sort((a,b)=>a.score-b.score).slice(0,limit).map(entry=>entry.client);
 }
@@ -97,7 +97,7 @@ function recordedClientNote(client) {
  const slot=selected.findIndex(candidate=>candidate.id===client.id);
  if(slot<0)return null;
  const notes=recordedClientNotes[gender];
- const offset=stableHash(selected.map(candidate=>candidate.id).join(":")+":voice-clip")%notes.length;
+ const offset=(stableHash(selected.map(candidate=>candidate.id).join(":")+":voice-clip")>>>16)%notes.length;
  const note=notes[(slot+offset)%notes.length];
  const messages=client.messages;
  const proposalIndex=note.afterProposal

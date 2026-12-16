@@ -78,6 +78,22 @@ const voiceMaleNames=/\b(duarte|afonso|cristiano|gon[cç]alo|jo[aã]o|miguel|tia
 function clientVoiceGender(client){
  const first=client.person.split(" ")[0];return typeof czFemaleNames!=="undefined"&&czFemaleNames.has(first)||["Marta","Inês"].includes(first)?"female":"male";
 }
+const recordedClientNotes = {
+ female: { file:"ines.mp3", text:"Olá, bom dia! Antes de avançarmos, gostava de perceber o que está incluído na proposta." },
+ male: { file:"cristiano.mp3", text:"Olá! Estive a ver a proposta. Antes de decidir, gostava de saber quando é que podíamos começar." }
+};
+function recordedClientNote(client) {
+ const gender=clientVoiceGender(client);
+ const messages=client.messages;
+ const proposalIndex=messages.findIndex(m=>m.who==="player"&&/^(Proposta comercial:|Após rever as condições, confirmo a proposta comercial:)/.test(m.text));
+ const messageIndex=gender==="female"
+  ? messages.findIndex(m=>m.who==="client")
+  : proposalIndex<0 ? -1 : messages.findIndex((m,i)=>i>proposalIndex&&m.who==="client");
+ if(messageIndex<0)return null;
+ const note=recordedClientNotes[gender];
+ const html=`<article class="bubble" aria-label="Mensagem de voz de ${esc(client.person)}"><div class="voice-note"><small class="voice-meta">Mensagem de voz</small><audio class="recorded-voice" controls preload="none" src="assets/voice/${note.file}" aria-label="Ouvir mensagem de ${esc(client.person)}"></audio><details class="voice-transcript"><summary>Ver transcrição</summary><p>${esc(note.text)}</p></details></div><time>${formatClock(messages[messageIndex].minute)}</time></article>`;
+ return {messageIndex,html};
+}
 function chooseClientVoice(client,voices){
  const gender=clientVoiceGender(client),pattern=gender==="female"?voiceFemaleNames:voiceMaleNames;
  const pool=voices.filter(v=>v.localService!==false&&String(v.lang).toLowerCase().replace("_","-")==="pt-pt"&&pattern.test(v.name)).sort((a,b)=>a.name.localeCompare(b.name));

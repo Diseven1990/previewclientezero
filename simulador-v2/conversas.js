@@ -182,7 +182,7 @@ function conversationHistory(c,title) {
   if(closeIndex<0&&c.closedAt!=null)closeIndex=c.messages.findIndex(m=>stamp(m.day,m.minute)>=c.closedAt);
   const marker=(o)=>`<div class="outcome-marker">${outcomeBadge(o,"history")}</div>`;
   const recorded=recordedClientNote(c);
-  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}" data-message-index="${i}" tabindex="-1"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${voiceMessageMarkup(c,m,i)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===recorded?.messageIndex?recorded.html:""}${i===closeIndex?marker(closed):""}`).join("");
+  let html=c.messages.map((m,i)=>`${i===0||m.day!==c.messages[i-1].day?`<span class="date">Dia ${m.day}</span>`:""}<article class="bubble ${m.who==="player"?"self":""}" data-message-index="${i}" tabindex="-1"><span class="sr">${m.who==="player"?"Você":m.who==="client"?title:"Sistema"}.</span>${esc(m.text)}${m.dialogueReminder?'<span class="dialogue-reminder-label">Lembrete</span>':""}${m.referral?`<span class="referral-note">Nova oportunidade por recomendação</span>`:""}${m.careerCampaign?careerCampaignCard(m.careerCampaign):""}${m.careerReturn?'<span class="referral-note">Nova oportunidade · Cliente recorrente</span>':""}${m.careerCompetition?'<span class="referral-note">Proposta concorrente</span>':""}${dialogueAttachmentCards(c,m)}${sentContent(c,m)}<time>${formatClock(m.minute)}</time></article>${i===recorded?.messageIndex?recorded.html:""}${i===closeIndex?marker(closed):""}`).join("");
   if(outcome&&(outcome.kind!=="success"||closeIndex<0))html+=marker(outcome);
   return html;
 }
@@ -304,7 +304,6 @@ root.addEventListener("click",e=>{
       return selectClient(item.clientId);
     }
     case "inbox-filter":inboxFilter=b.dataset.filter;return render();
-    case "voice-play":return playClientVoice(i,b);
     case "select":stopClientVoice();jumpMessage=null;attachmentOpen=null;briefing=false;showList=false;return selectClient(b.dataset.id);
     case "choice":return choose(i);
     case "career":return respondCareer(i);

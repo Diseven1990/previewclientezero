@@ -71,65 +71,44 @@ function achievementSection(){
  ];
  return `<section class="achievement-section"><h2>Conquistas profissionais <small>${achievements.filter(x=>x[3]).length}/${achievements.length}</small></h2><div class="achievement-grid">${achievements.map(([mark,title,description,done])=>`<div class="achievement ${done?"unlocked":"locked"}"><span aria-hidden="true">${mark}</span><b>${title}</b><small>${description}</small><em>${done?"Conquistado":"Por conquistar"}</em></div>`).join("")}</div></section>`;
 }
-/* Voice notes: use only identifiable local pt-PT voices, never send transcript to a service. */
-let playingVoice=null,voiceUtterance=null;
-const voiceFemaleNames=/\b(joana|catarina|raquel|in[eê]s|am[aá]lia|maria|filipa|francisca|female|feminina|helena|teresa|sofia)\b/i;
-const voiceMaleNames=/\b(duarte|afonso|cristiano|gon[cç]alo|jo[aã]o|miguel|tiago|pedro|male|masculin[oa]|ricardo|bruno|luis|lu[ií]s)\b/i;
 function clientVoiceGender(client){
  const first=client.person.split(" ")[0];return typeof czFemaleNames!=="undefined"&&czFemaleNames.has(first)||["Marta","Inês"].includes(first)?"female":"male";
 }
 const recordedClientNotes = {
- female: { file:"ines.mp3", text:"Olá, bom dia! Antes de avançarmos, gostava de perceber o que está incluído na proposta." },
- male: { file:"cristiano.mp3", text:"Olá! Estive a ver a proposta. Antes de decidir, gostava de saber quando é que podíamos começar." }
+ female: [
+  { file:"ines.mp3", text:"Olá, bom dia! Antes de avançarmos, gostava de perceber o que está incluído na proposta." },
+  { file:"ines-prioridades.mp3", text:"Olá! Ainda estamos a afinar algumas ideias cá dentro. Podemos começar por alinhar o que é mais importante?" }
+ ],
+ male: [
+  { file:"cristiano-briefing.mp3", text:"Olá, tudo bem? Antes de avançarmos, queria perceber que informações precisa da nossa parte." },
+  { file:"cristiano.mp3", afterProposal:true, text:"Olá! Estive a ver a proposta. Antes de decidir, gostava de saber quando é que podíamos começar." }
+ ]
 };
+function sessionVoiceClients(model) {
+ const initialClients=model.clients.slice(0,model.config.baseClientCount ?? model.config.clientCount);
+ const seed=initialClients.map(client=>client.id).join(":");
+ const limit=stableHash(seed+":voice-count")%4;
+ return initialClients.map(client=>({client, score:stableHash(seed+":"+client.id+":voice-order")}))
+  .sort((a,b)=>a.score-b.score).slice(0,limit).map(entry=>entry.client);
+}
 function recordedClientNote(client) {
  const gender=clientVoiceGender(client);
+ const selected=sessionVoiceClients(state).filter(candidate=>clientVoiceGender(candidate)===gender);
+ const slot=selected.findIndex(candidate=>candidate.id===client.id);
+ if(slot<0)return null;
+ const notes=recordedClientNotes[gender];
+ const offset=stableHash(selected.map(candidate=>candidate.id).join(":")+":voice-clip")%notes.length;
+ const note=notes[(slot+offset)%notes.length];
  const messages=client.messages;
- const proposalIndex=messages.findIndex(m=>m.who==="player"&&/^(Proposta comercial:|Após rever as condições, confirmo a proposta comercial:)/.test(m.text));
- const messageIndex=gender==="female"
-  ? messages.findIndex(m=>m.who==="client")
-  : proposalIndex<0 ? -1 : messages.findIndex((m,i)=>i>proposalIndex&&m.who==="client");
+ const proposalIndex=note.afterProposal
+  ? messages.findIndex(m=>m.who==="player"&&/^(Proposta comercial:|Após rever as condições, confirmo a proposta comercial:)/.test(m.text))
+  : -1;
+ if(note.afterProposal&&proposalIndex<0)return null;
+ const messageIndex=messages.findIndex((m,i)=>i>proposalIndex&&m.who==="client");
  if(messageIndex<0)return null;
- const note=recordedClientNotes[gender];
  const html=`<article class="bubble" aria-label="Mensagem de voz de ${esc(client.person)}"><div class="voice-note"><small class="voice-meta">Mensagem de voz</small><audio class="recorded-voice" controls preload="none" src="assets/voice/${note.file}" aria-label="Ouvir mensagem de ${esc(client.person)}"></audio><details class="voice-transcript"><summary>Ver transcrição</summary><p>${esc(note.text)}</p></details></div><time>${formatClock(messages[messageIndex].minute)}</time></article>`;
  return {messageIndex,html};
 }
-function chooseClientVoice(client,voices){
- const gender=clientVoiceGender(client),pattern=gender==="female"?voiceFemaleNames:voiceMaleNames;
- const pool=voices.filter(v=>v.localService!==false&&String(v.lang).toLowerCase().replace("_","-")==="pt-pt"&&pattern.test(v.name)).sort((a,b)=>a.name.localeCompare(b.name));
- return pool.length?pool[stableHash(client.id)%pool.length]:null;
-}
-function voiceEligible(client,m,i){
- if(m.who!=="client"||m.materialUpdate||m.attachments?.length||m.careerCampaign||m.referral||m.dialogueReminder||m.text.length<42||m.text.length>650)return false;
- const h=stableHash(client.id);
- return (i===0&&h%2===0)||(i>0&&(i+h)%5===0);
-}
-function voiceMessageMarkup(client,m,i){
- if(!voiceEligible(client,m,i))return esc(m.text);
- const duration=Math.max(3,Math.round(m.text.trim().split(/\s+/).length/2.5));
- return `<div class="voice-note"><div class="voice-note-head">${action("voice-play",'<span aria-hidden="true">▶</span>',`class="voice-play" data-i="${i}" aria-label="Ouvir mensagem de ${esc(client.person)}"`)}<div class="voice-wave" aria-hidden="true">${Array.from({length:22},(_,j)=>`<i style="height:${5+(stableHash(client.id+":"+i+":"+j)%23)}px"></i>`).join("")}</div><small>~${Math.floor(duration/60)}:${String(duration%60).padStart(2,"0")}</small></div><small class="voice-meta">Mensagem de voz · áudio sintético</small><div class="voice-status" aria-live="polite"></div><details class="voice-transcript"><summary>Ver transcrição</summary><p>${esc(m.text)}</p></details></div>`;
-}
 function stopClientVoice(){
- if(typeof window!=="undefined"&&window.speechSynthesis&&playingVoice){window.speechSynthesis.cancel();playingVoice=null;voiceUtterance=null;}
-}
-function playClientVoice(index,button){
- const client=getClient(),message=client?.messages[index];if(!client||!message||!voiceEligible(client,message,index))return;
- const note=button?.closest?.(".voice-note"),status=note?.querySelector(".voice-status"),transcript=note?.querySelector("details");
- const fail=msg=>{if(status)status.textContent=msg;if(transcript)transcript.open=true;};
- const engine=typeof window!=="undefined"?window.speechSynthesis:null;
- if(!engine||typeof window.SpeechSynthesisUtterance!=="function"){fail("A reprodução não está disponível neste dispositivo.");return;}
- const key=client.id+":"+index;
- if(playingVoice===key){stopClientVoice();if(button)button.textContent="▶";return;}
- stopClientVoice();
- const voice=chooseClientVoice(client,engine.getVoices());
- if(!voice){fail("Sem voz local de português de Portugal adequada a este cliente. Pode ler a transcrição.");return;}
- const utterance=new window.SpeechSynthesisUtterance(message.text);
- utterance.voice=voice;utterance.lang="pt-PT";
- utterance.rate=.92+(stableHash(client.id)%7)/100;
- utterance.pitch=.96+(stableHash(client.id+":pitch")%9)/100;
- playingVoice=key;voiceUtterance=utterance;
- if(status)status.textContent="A reproduzir…";if(button)button.textContent="■";
- const finish=()=>{if(voiceUtterance===utterance){playingVoice=null;voiceUtterance=null;}if(button?.isConnected)button.textContent="▶";if(status?.isConnected)status.textContent="";};
- utterance.onend=finish;utterance.onerror=()=>{finish();fail("Não foi possível reproduzir. Consulte a transcrição.");};
- try{engine.speak(utterance);}catch{finish();fail("Não foi possível reproduzir. Consulte a transcrição.");}
+ document.querySelectorAll?.("audio.recorded-voice").forEach(audio=>audio.pause());
 }

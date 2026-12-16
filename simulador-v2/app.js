@@ -1011,9 +1011,77 @@ const sessionProfiles = {
   professional:{totalDays:7,clientCount:5,eventChance:.48,slots:[[1,570],[1,810],[2,630],[3,840],[4,585]],capacity:10},
   challenge:{totalDays:10,clientCount:10,eventChance:.60,slots:[[1,570],[1,735],[2,585],[2,810],[3,630],[3,870],[4,600],[5,555],[5,810],[6,690]],capacity:14}
 };
+const challengeNegotiations = [
+  {
+    priority:"orçamento",
+    message:"O orçamento tem pouca margem. Posso aceitar uma primeira entrega mais curta, desde que fique claro quanto custa e o que teremos de adiar.",
+    fit:{lean:2, phased:1, full:0},
+    tradeoffs:{
+      lean:"Assim consigo aprovar a despesa. Fica para uma segunda decisão o que não estiver incluído.",
+      phased:"Posso aprovar a primeira fase. A segunda terá de ser decidida separadamente, depois de percebermos o valor do que foi entregue.",
+      full:"O acompanhamento interessa-nos, mas este compromisso ocupa praticamente todo o orçamento. Vou precisar de justificar essa despesa."
+    }
+  },
+  {
+    priority:"rapidez",
+    message:"Temos uma data próxima e precisamos de mostrar algo utilizável rapidamente. O restante trabalho ainda pode ficar para depois.",
+    fit:{lean:2, phased:1, full:0},
+    tradeoffs:{
+      lean:"Uma peça utilizável mais cedo ajuda-nos a chegar à data. Confirmemos bem o que fica de fora.",
+      phased:"Quatro dias ainda podem funcionar. Preciso de reservar tempo para aprovar a primeira fase.",
+      full:"Prefiro uma entrega completa, mas sete dias deixam-nos com pouca margem. Vou ter de confirmar internamente se conseguimos esperar."
+    }
+  },
+  {
+    priority:"âmbito",
+    message:"A equipa quer perceber como as entregas se ligam umas às outras. Temos alguma margem no calendário, mas uma peça isolada pode não chegar.",
+    fit:{lean:0, phased:1, full:2},
+    tradeoffs:{
+      lean:"Percebo a vantagem de começar mais depressa, mas ainda me preocupa ficar com uma peça sem acompanhamento. Vou ter de confirmar se nos chega.",
+      phased:"Conseguimos avaliar o trabalho por fases. Preciso de ficar com uma ideia clara do que acontece depois da primeira entrega.",
+      full:"O acompanhamento e as revisões ajudam-nos a manter o trabalho coerente. Conseguimos acomodar o calendário."
+    }
+  },
+  {
+    priority:"validar antes de investir mais",
+    message:"Já investimos num projeto semelhante sem conseguir perceber o que funcionou. Desta vez quero uma primeira entrega com um momento de avaliação previsto, antes de decidir o resto.",
+    fit:{lean:1, phased:2, full:0},
+    tradeoffs:{
+      lean:"Aceito começar por uma peça, mas vou precisar de combinar como avaliamos o resultado antes de autorizar outro trabalho.",
+      phased:"Assim temos uma entrega e um momento para rever o resultado. Faz sentido decidir o investimento seguinte nessa altura.",
+      full:"A proposta é completa, mas compromete-nos com mais trabalho antes de sabermos o que funciona. Posso pedir validação interna, embora seja difícil obter aprovação já."
+    }
+  }
+];
+
+function challengeNegotiationNode(client, index, seed) {
+  const scenario=challengeNegotiations[(index+seed)%challengeNegotiations.length];
+  const budget=Number(String(client.budget||"").replace(/[^0-9]/g,"")) || 750;
+  const plans=[
+    {key:"lean",scope:"Uma peça prioritária, com validação",units:1,days:2,price:Math.round(budget*.55),revisions:1,
+     label:"Entregar primeiro uma peça prioritária e deixar o acompanhamento para outro orçamento."},
+    {key:"phased",scope:"Planeamento e primeira entrega, com ponto de revisão",units:2,days:4,price:Math.round(budget*.78),revisions:1,
+     label:"Dividir o trabalho em fases e decidir sobre a fase seguinte após rever a primeira entrega."},
+    {key:"full",scope:"Planeamento, produção e acompanhamento inicial",units:3,days:7,price:budget,revisions:2,
+     label:"Propor o trabalho completo, com calendário mais folgado e duas rondas de revisão."}
+  ];
+  const choices=plans.map(plan=>{
+    const fit=scenario.fit[plan.key];
+    return {
+      label:`${plan.label} ${plan.price} € · ${plan.days} dias úteis.`, reply:scenario.tradeoffs[plan.key],
+      trust:fit===2?5:fit===1?2:-5, patience:fit===0?-5:1,
+      skills:{negotiation:fit===2?2:fit===1?1:-1},
+      tradeoff:{...plan,fit,priority:scenario.priority}
+    };
+  });
+  const rotation=(index+Math.floor(seed/3))%choices.length;
+  return {text:scenario.message,choices:[...choices.slice(rotation),...choices.slice(0,rotation)]};
+}
+
 function sessionClient(template,index,seed,arrivalAt,difficulty) {
   const item=clone(template);
   balanceClientChoices(item,index,seed);
+  if(difficulty==="challenge")item.nodes.splice(item.nodes.length-1,0,challengeNegotiationNode(item,index,seed));
   item.contentStrongPosition=(seed+index)%3;
   item.channel=index%2===0?"email":"whatsapp";
   item.email=item.email||businessEmail(item.person,item.company);
@@ -1547,8 +1615,8 @@ function applyChoice(client, choice, isEvent = false) {
   state.lastDecisionSignal = {
     clientId: client.id,
     tone: score >= 9 ? "positive" : score < 1 ? "warning" : "neutral",
-    title: score >= 9 ? "A conversa ganhou clareza" : score < 1 ? "O cliente ficou com reservas" : "A decisão teve um efeito misto",
-    detail: score >= 9 ? `${client.person} sentiu que existe um próximo passo claro.` : score < 1 ? `${client.person} precisa de mais segurança antes de avançar.` : "A resposta ajudou, mas ainda ficaram pontos por confirmar."
+    title: choice.tradeoff ? "Condições discutidas" : score >= 9 ? "A conversa ganhou clareza" : score < 1 ? "O cliente ficou com reservas" : "A decisão teve um efeito misto",
+    detail: choice.tradeoff ? "A proposta terá de refletir a abordagem escolhida." : score >= 9 ? `${client.person} sentiu que existe um próximo passo claro.` : score < 1 ? `${client.person} precisa de mais segurança antes de avançar.` : "A resposta ajudou, mas ainda ficaram pontos por confirmar."
   };
 }
 
@@ -1563,17 +1631,19 @@ function choiceScore(choice) {
 function recordDecisionFeedback(client, choices, selectedIndex, context) {
   const bestIndex = choices.reduce((best, choice, index) => choiceScore(choice) > choiceScore(choices[best]) ? index : best, 0);
   const bestChoice = choices[bestIndex];
+  const tradeoff = choices[selectedIndex].tradeoff;
+  const aligned = tradeoff ? tradeoff.fit > 0 : selectedIndex === bestIndex;
   const skill = Object.entries(bestChoice.skills || {}).sort((a, b) => b[1] - a[1]).find(([, value]) => value > 0)?.[0] || "communication";
   state.decisionHistory = state.decisionHistory || [];
-  state.decisionHistory.push({ day:state.day, clientId:client.id, context, selectedIndex, bestIndex, isBest:selectedIndex === bestIndex, skill, sentText:choiceMessage(choices[selectedIndex]).text, suggestedText:choiceMessage(bestChoice).text });
-  if (selectedIndex === bestIndex) return;
+  state.decisionHistory.push({ day:state.day, clientId:client.id, context, selectedIndex, bestIndex, isBest:aligned, skill, sentText:choiceMessage(choices[selectedIndex]).text, suggestedText:choiceMessage(bestChoice).text });
+  if (aligned) return;
   state.dailyFeedback.push({
     day: state.day,
     clientId: client.id,
     context,
     chosen: choices[selectedIndex].label,
     recommended: bestChoice.label,
-    lesson: feedbackLessons[skill]
+    lesson: tradeoff ? `O cliente deu prioridade a ${tradeoff.priority}. Compare o que ganha e o que cede antes de escolher uma abordagem.` : feedbackLessons[skill]
   });
 }
 
@@ -1584,9 +1654,37 @@ function rotateProposalOptions(items, position) {
   return [...items.slice(shift), ...items.slice(0, shift)];
 }
 
+function negotiatedProposalOptions(client, plan, hash) {
+  const pressure=workloadSummary(plan.units);
+  const scope=[
+    {text:plan.scope,detail:"Condições discutidas com o cliente",units:plan.units,correct:true},
+    {text:"Uma peça avulsa, sem validação",detail:"Entrega única",units:1,correct:false},
+    {text:"Produção e acompanhamento mensal",detail:"Inclui apoio após a entrega",units:4,correct:false}
+  ];
+  const deadline=[2,4,7].map(days=>({
+    text:`${days} dias úteis`,
+    detail:pressure.ratio>1&&days===7?"Prazo alternativo para acomodar a carga de trabalho":"Prazo da primeira entrega",
+    days,correct:days===plan.days||(pressure.ratio>1&&days===7)
+  }));
+  const price=[Math.round(plan.price*.8),plan.price,Math.round(plan.price*1.25)]
+    .map(amount=>({text:`${amount} €`,detail:"Valor para o âmbito apresentado",amount,correct:amount===plan.price}));
+  const revisions=[0,1,2].map(count=>({
+    text:count===0?"Sem revisões":count===1?"1 ronda":"2 rondas",
+    detail:"Alterações incluídas na entrega",count,correct:count===plan.revisions
+  }));
+  return {
+    scope:rotateProposalOptions(scope,hash%3),
+    deadline:rotateProposalOptions(deadline,(hash+1)%3),
+    price:rotateProposalOptions(price,(hash+2)%3),
+    revisions:rotateProposalOptions(revisions,hash%3),
+    pressure
+  };
+}
+
 function proposalOptionsFor(client) {
   const challenge = contentChallengeFor(client);
   const hash = stableHash(`${client.id}:proposal`);
+  if(client.negotiatedPlan)return negotiatedProposalOptions(client,client.negotiatedPlan,hash);
   const pressure = workloadSummary(3);
   const recommendedDays = pressure.ratio >= .75 ? 7 : 4;
   const knownBudget = Number(String(client.budget || "").replace(/[^0-9]/g, ""));
@@ -1657,7 +1755,8 @@ function sendCommercialProposal(clientId) {
   const projected = workloadSummary(selected.scope.units);
   const overloadedPromise = projected.ratio > 1 && selected.deadline.days < 7;
   const relationshipHealthy = client.trust >= 35 && client.patience >= 25;
-  const balanced = score >= 3 && selected.scope.correct && selected.price.correct && !overloadedPromise && relationshipHealthy;
+  const requiredScore=client.negotiatedPlan?4:3;
+  const balanced = score >= requiredScore && selected.scope.correct && selected.price.correct && !overloadedPromise && relationshipHealthy;
   const memoryConflict = balanced && (draft.attempts || 0) === 0 ? proposalMemoryConflict(client,selected) : null;
   if(memoryConflict)recordClientMemoryCheck(client,memoryConflict,"Proposta comercial");
   const canAdvance = balanced && !memoryConflict;
@@ -1693,7 +1792,8 @@ function sendCommercialProposal(clientId) {
   const revisions = selected.revisions.count === 0 ? "sem revisões"
     : selected.revisions.count === 99 ? "com revisões ilimitadas"
     : `com ${selected.revisions.count} rondas de revisão`;
-  const confirmation = `Podemos avançar com o que está na proposta por ${selected.price.text}, com um prazo de ${selected.deadline.text} e ${revisions}. Pode confirmar o próximo passo?`;
+  const adjustedDeadline=client.negotiatedPlan&&selected.deadline.days!==client.negotiatedPlan.days;
+  const confirmation = `${adjustedDeadline?"Revimos a nova data e conseguimos ajustar o nosso calendário. ":""}Podemos avançar com o que está na proposta por ${selected.price.text}, com um prazo de ${selected.deadline.text} e ${revisions}. Pode confirmar o próximo passo?`;
   const revision = memoryConflict ? experienceProposalReply(memoryConflict)
     : !relationshipHealthy ? "Antes de avançarmos, preciso de recuperar a confiança no que combinámos. Pode resumir o que vai entregar e quando?"
     : review ? `Antes de aprovar, pode ${review}?`
@@ -1726,16 +1826,17 @@ function choose(index, clientId = state.selected) {
   const node = client.nodes[client.node];
   const choice = node?.choices[index];
   if (!choice) return;
-  recordDecisionFeedback(client, node.choices, index, client.subject);
+  if(choice.tradeoff)client.negotiatedPlan=choice.tradeoff;
+  recordDecisionFeedback(client, node.choices, index, choice.tradeoff?"Condições da negociação":client.subject);
   const outbound = choiceMessage(choice);
   client.messages.push({ who: outbound.who, text: outbound.text, day: state.day, minute: state.minute, decisionLabel:choice.label });
   client.agreements = client.agreements || [];
-  client.agreements.push({ day:state.day, minute:state.minute, step:client.node + 1, context:client.subject, text:choice.label, aligned:choiceScore(choice) === Math.max(...node.choices.map(choiceScore)) });
+  client.agreements.push({ day:state.day, minute:state.minute, step:client.node + 1, context:client.subject, text:choice.label, aligned:choice.tradeoff ? choice.tradeoff.fit>0 : choiceScore(choice) === Math.max(...node.choices.map(choiceScore)) });
   applyChoice(client, choice);
   client.waitingSince = null;
   client.unread = false;
   client.detourNodes = client.detourNodes || [];
-  const needsClarification = client.node < client.nodes.length - 1 && choiceScore(choice) < 1 && !choice.outcome && !client.detourNodes.includes(client.node);
+  const needsClarification = !choice.tradeoff && client.node < client.nodes.length - 1 && choiceScore(choice) < 1 && !choice.outcome && !client.detourNodes.includes(client.node);
   if (needsClarification) client.detourNodes.push(client.node);
   else client.node++;
   const clarification = {

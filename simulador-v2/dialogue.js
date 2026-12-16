@@ -2,15 +2,15 @@
 const dialogueCoreChoose=choose;
 choose=function(index,id=state.selected){
  const client=getClient(id),before=client?.pending;
+ const hadReminder=Boolean(client?.waitingSince&&client.reminderFor===client.waitingSince);
  dialogueCoreChoose(index,id);
  if(!client||state.finished||!client.pending||client.pending===before)return;
  const p=client.pending,seed=stableHash(client.id+":"+client.node+":"+client.messages.length);
  const delay={exigente:90,indeciso:120,negociador:60,desinformado:90,ausente:180,fiel:45}[client.personality]||75;
  p.at=scheduleAfter(delay+(seed%3)*15);
- // Preserve substantive feedback and original decision consequences; vary greeting only.
- const leads=client.personality==="fiel"?["Obrigado pela resposta! ","Agradeço a atenção. ",""]:client.personality==="exigente"?["Certo. ","Agradeço o esclarecimento. ",""]:client.personality==="indeciso"?["Deixe-me pensar. ","Percebo. ",""]:["Obrigado pela informação. ","Percebo. ",""];
- const lead=leads[seed%leads.length];
- if(lead&&!p.outcome&&!/^(Obrigado|Percebo|Certo|Agradeço)/i.test(p.reply))p.reply=lead+p.reply;
+ if(hadReminder&&!p.outcome&&!p.detourOnly&&client.trust>5&&client.patience>5){
+  p.reply=/^(olá|obrigad|agradeç)/i.test(p.reply) ? p.reply : "Obrigado por retomar o contacto. "+p.reply;
+ }
  save();render();
 };
 const dialogueCoreMaterials=requestClientMaterial;
@@ -58,7 +58,9 @@ deliverTimeline=function(){
   if(nowStamp()-cl.waitingSince<threshold||cl.reminderFor===cl.waitingSince)continue;
   cl.reminderFor=cl.waitingSince;
   const texts={exigente:"Pode confirmar o ponto que ficou em aberto? Precisamos de fechar as condições para avançar.",negociador:"Ainda não recebi resposta sobre este ponto. Consegue dar-me uma atualização?",indeciso:"Só para confirmar: teremos oportunidade de esclarecer este assunto hoje?",ausente:"Voltei agora a estar disponível. Quando puder, dê-me uma atualização.",fiel:"Olá de novo! Quando tiver disponibilidade, agradeço uma atualização sobre o pedido."};
-  cl.messages.push({who:"client",text:texts[cl.personality]||"Olá! Gostaria de saber se já tem uma atualização sobre o nosso pedido.",dialogueReminder:true,day:state.day,minute:state.minute});
+  const proposalDue=cl.node===cl.nodes.length-1;
+  const reminder=proposalDue?"Olá! Já consegue dizer-me quando envia as condições da proposta? Preciso de reservar tempo para as rever.":texts[cl.personality]||"Olá! Gostaria de saber se já tem uma atualização sobre o nosso pedido.";
+  cl.messages.push({who:"client",text:reminder,dialogueReminder:true,day:state.day,minute:state.minute});
   cl.unread=true;pushNotification(cl,"Lembrete de "+cl.person+" · "+cl.company);
  }
 };

@@ -1634,6 +1634,16 @@ function selectProposalPart(group, index, clientId) {
   save(); render();
 }
 
+function proposalRevisionIssues(selected, overloadedPromise) {
+  const issues = [];
+  if (!selected.scope.correct) issues.push("detalhar as entregas e os limites do serviço");
+  if (overloadedPromise) issues.push("propor uma data que consiga cumprir com os trabalhos já em curso");
+  else if (!selected.deadline.correct) issues.push("explicar como o prazo de " + selected.deadline.text + " se encaixa no calendário");
+  if (!selected.price.correct) issues.push("explicar o que está incluído nos " + selected.price.text);
+  if (!selected.revisions.correct) issues.push("indicar quantas rondas de alterações estão incluídas");
+  return issues;
+}
+
 function sendCommercialProposal(clientId) {
   const client = getClient(clientId);
   if (!client || client.status !== "active" || client.pending || client.node !== client.nodes.length - 1 || !client.waitingSince) return;
@@ -1674,11 +1684,23 @@ function sendCommercialProposal(clientId) {
     title:canAdvance ? "A proposta protege o projeto" : canRevise ? "O cliente quer rever a proposta" : "A proposta perdeu equilíbrio",
     detail:canAdvance ? "Âmbito, valor, prazo e revisões ficaram claros." : overloadedPromise ? "O prazo não é realista para a carga de trabalho atual." : "Ainda existem condições pouco claras ou desajustadas."
   };
+  const issues = proposalRevisionIssues(selected, overloadedPromise);
+  const review = issues.slice(0, 2).join(" e ");
+  const revisions = selected.revisions.count === 0 ? "sem revisões"
+    : selected.revisions.count === 99 ? "com revisões ilimitadas"
+    : `com ${selected.revisions.count} rondas de revisão`;
+  const confirmation = `Podemos avançar com o que está na proposta por ${selected.price.text}, com um prazo de ${selected.deadline.text} e ${revisions}. Pode confirmar o próximo passo?`;
+  const revision = memoryConflict ? experienceProposalReply(memoryConflict)
+    : !relationshipHealthy ? "Antes de avançarmos, preciso de recuperar a confiança no que combinámos. Pode resumir o que vai entregar e quando?"
+    : review ? `Antes de aprovar, pode ${review}?`
+    : "Pode confirmar por escrito o que está incluído e quando começamos?";
+  const refusal = review ? `Vamos deixar a proposta por aqui. Para avançarmos, precisávamos de ${review}.`
+    : "Vamos deixar a proposta por aqui. Ainda ficaram por esclarecer pontos importantes para conseguirmos avançar.";
   client.pending = canAdvance
-    ? { at:scheduleAfter(90), reply:"A proposta está clara e equilibrada. Confirmamos as condições indicadas na proposta: âmbito, valor, prazo e revisões. Podemos avançar.", outcome:"won", proposal:true }
+    ? { at:scheduleAfter(90), reply:confirmation, outcome:"won", proposal:true }
     : canRevise
-      ? { at:scheduleAfter(60), reply:memoryConflict ? experienceProposalReply(memoryConflict) : !relationshipHealthy ? "Ainda temos dúvidas depois da nossa conversa. Precisamos de uma proposta clara que responda às necessidades e recupere a nossa confiança." : overloadedPromise ? "Gosto da proposta, mas esse prazo parece difícil com os projetos que tem em curso. Pode apresentar uma data realista?" : "Estamos perto, mas preciso que ajuste as condições para perceber exatamente o que fica incluído e quanto vamos pagar.", detourOnly:true, proposal:true }
-      : { at:scheduleAfter(60), reply:"Não conseguimos avançar com estas condições. O âmbito e o compromisso não ficaram suficientemente claros.", outcome:"not-closed", proposal:true };
+      ? { at:scheduleAfter(60), reply:revision, detourOnly:true, proposal:true }
+      : { at:scheduleAfter(60), reply:refusal, outcome:"not-closed", proposal:true };
   addMinutes(60);
   save(); render();
 }

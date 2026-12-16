@@ -2,7 +2,7 @@
 const practiceLabels={discovery:"diagnóstico",communication:"comunicação",scope:"definição do âmbito",negotiation:"negociação",planning:"planeamento",boundaries:"limites profissionais"};
 const practiceCases={
  discovery:[
-  ["Cafetaria Aurora","Gostávamos de aumentar as vendas. Pode dizer-nos já que campanha deve ser feita?",["Perguntar quais os produtos prioritários, os clientes atuais e o resultado pretendido.","Propor anúncios para todas as pessoas da cidade.","Enviar imediatamente uma proposta de publicações."],"Um diagnóstico identifica o objetivo, o público e o ponto de partida antes de propor uma solução."],
+  ["Cafetaria Aurora","Queremos vender mais este mês. Pode mandar já uma proposta de campanha?",["Antes de preparar a proposta, posso confirmar o que querem promover, a meta de vendas e quanto têm disponível para investir?","Claro. Recomendo uma campanha de anúncios para toda a cidade. Posso enviar o orçamento ainda hoje.","Posso enviar já um pacote mensal de publicações para começarmos."],"Confirme o objetivo, as prioridades e o orçamento antes de propor uma campanha.",["Queremos promover os almoços durante a semana. Temos 300 € para começar e gostaríamos de atrair mais vinte clientes por semana.","Toda a cidade parece-me demasiado abrangente. Com 300 €, conseguimos chegar às pessoas certas?","Ainda não sei se precisamos de mais publicações. O que queremos mesmo é encher as mesas à hora de almoço."]],
   ["Estúdio Forma","O nosso Instagram não tem resultado. Será que devemos mudar para outra rede social?",["Solicitar os dados atuais, os conteúdos publicados e os objetivos da presença digital.","Mudar imediatamente para TikTok.","Aumentar a frequência de publicação sem analisar os dados."],"A escolha de canais deve resultar dos dados e dos objetivos, não de tendências isoladas."],
   ["Loja Nativa","Precisamos de chegar a mais pessoas e vender online. O público é toda a gente.",["Identificar quem compra atualmente, os problemas que resolve e os segmentos prioritários.","Criar uma mensagem genérica para todos.","Investir primeiro em alcance sem estabelecer critérios."],"Um público bem definido orienta a mensagem, os canais e a medição."]
  ],
@@ -33,15 +33,37 @@ const practiceCases={
  ]
 };
 let focusPractice=null;
+const practiceReactions={
+ discovery:["Assim já consigo explicar melhor o que precisamos e responder às suas perguntas.","Ainda preciso de perceber se essa sugestão se aplica ao nosso caso."],
+ communication:["Ficou claro. Assim já sei o que esperar e posso avisar a equipa.","Continuo sem saber o que devo fazer a seguir. Pode esclarecer?"],
+ scope:["Percebi o que fica incluído. Assim posso confirmar se faz sentido para nós.","Ainda fiquei com dúvidas sobre o que fica incluído e em que condições."],
+ negotiation:["Assim já consigo comparar as condições e decidir com a equipa.","Antes de decidir, preciso de perceber o que muda para nós com essa opção."],
+ planning:["Assim conseguimos organizar a equipa e preparar o que falta a tempo.","Ainda não consigo confirmar o calendário à equipa. Como ajustamos o plano?"],
+ boundaries:["Percebo as condições. Podemos combinar a forma de avançar.","Antes de avançarmos, preciso de confirmar que condições estamos a aceitar."]
+};
 function practiceTarget(){
- const key=reportSkillSummary().improvements[0]?.key||"discovery";
- return {key,label:practiceLabels[key]||practiceLabels.discovery};
+ const skills=reportSkillSummary().improvements;
+ const evidence=Object.keys(practiceCases).map(key=>{
+  const decisions=(state.decisionHistory || []).filter(item=>item.skill===key);
+  const missed=decisions.filter(item=>item.isBest===false).length;
+  return {key,missed,total:decisions.length};
+ });
+ const weakness=evidence.filter(item=>item.missed>0).sort((a,b)=>
+  b.missed/b.total-a.missed/a.total || b.missed-a.missed ||
+  (state.skills[a.key]||0)-(state.skills[b.key]||0)
+ )[0];
+ const key=weakness?.key || skills[0]?.key || "discovery";
+ const note=weakness
+  ? `Área a praticar: ${weakness.missed} de ${weakness.total} decisões nesta competência ficaram por alinhar.`
+  : "Treino sugerido com base no resultado da sessão.";
+ return {key,label:practiceLabels[key]||practiceLabels.discovery,note};
 }
 function beginFocusPractice(skill){
  if(!state?.finished)return;
  const key=Object.hasOwn(practiceCases,skill)?skill:practiceTarget().key;
  const cases=practiceCases[key].map((row,index)=>{
-  const offset=(stableHash(key+":"+index+":"+Date.now())%3);const options=row[2].map((label,i)=>({label,correct:i===0}));
+  const offset=stableHash(key+":"+index+":"+Date.now())%3;
+  const options=row[2].map((label,i)=>({label,correct:i===0,reaction:row[4]?.[i]||practiceReactions[key][i===0?0:1]}));
   return {company:row[0],question:row[1],options:[...options.slice(offset),...options.slice(0,offset)],feedback:row[3]};
  });
  focusPractice={stateRef:state,key,cases,index:0,answers:[]};render();
@@ -60,5 +82,7 @@ function focusPracticeView(){
  const done=p.index>=count,correct=p.answers.filter(a=>a.correct).length;
  if(done)return `<section class="page practice-page">${brand}<small class="eyebrow">TREINO CONCLUÍDO</small><h1>Treino de ${esc(label)}</h1><div class="practice-score"><b>${correct}/${count}</b><small>Decisões alinhadas com a boa prática</small></div><p>${correct===count?"Excelente! Identificou a melhor abordagem em todas as situações.":"Reveja as sugestões e pratique novamente para consolidar esta competência."}</p><small>O resultado da simulação original não foi alterado.</small><div class="practice-actions">${action("practice-back","Voltar ao relatório",'class="primary"')}${action("practice-retry","Repetir treino")}</div></section>`;
  const q=p.cases[p.index],answered=p.answers[p.index],correctAnswer=q.options.find(o=>o.correct);
- return `<section class="page practice-page">${brand}<small class="eyebrow">TREINO PERSONALIZADO</small><h1>Treinar ${esc(label)}</h1><div class="practice-progress"><span>Situação ${p.index+1} de ${count}</span><div>${p.cases.map((_,i)=>`<i class="${i<=p.index?"active":""}"></i>`).join("")}</div></div><div class="practice-client"><small>${esc(q.company)}</small><p>${esc(q.question)}</p></div><div class="practice-options">${q.options.map((o,i)=>action("practice-choice",esc(o.label),`data-i="${i}" class="practice-option ${answered?(o.correct?"correct":answered.choice===i?"incorrect":""):""}" ${answered?"disabled":""}`)).join("")}</div>${answered?`<div class="practice-feedback ${answered.correct?"good":"revise"}" role="status"><b>${answered.correct?"Boa decisão":"Há uma abordagem mais adequada"}</b><p>${esc(q.feedback)}</p>${!answered.correct?`<small>Resposta recomendada: ${esc(correctAnswer.label)}</small>`:""}</div>`:""}<div class="practice-actions">${answered?action("practice-next",p.index===count-1?"Ver resultado do treino":"Próxima situação",'class="primary"'):""}${action("practice-back","Voltar ao relatório")}</div></section>`;
+ const chosen=answered?q.options[answered.choice]:null;
+ const exchange=chosen?`<div class="practice-exchange" role="status"><div class="bubble self"><small>Você</small><p>${esc(chosen.label)}</p></div><div class="bubble"><small>${esc(q.company)}</small><p>${esc(chosen.reaction)}</p></div></div>`:"";
+ return `<section class="page practice-page">${brand}<small class="eyebrow">TREINO PERSONALIZADO</small><h1>Treinar ${esc(label)}</h1><div class="practice-progress"><span>Situação ${p.index+1} de ${count}</span><div>${p.cases.map((_,i)=>`<i class="${i<=p.index?"active":""}"></i>`).join("")}</div></div><div class="practice-client"><small>${esc(q.company)}</small><p>${esc(q.question)}</p></div><div class="practice-options">${q.options.map((o,i)=>action("practice-choice",esc(o.label),`data-i="${i}" class="practice-option ${answered?(o.correct?"correct":answered.choice===i?"incorrect":""):""}" ${answered?"disabled":""}`)).join("")}</div>${exchange}${answered?`<div class="practice-feedback ${answered.correct?"good":"revise"}" role="status"><b>${answered.correct?"Boa decisão":"Há uma abordagem mais adequada"}</b><p>${esc(q.feedback)}</p>${!answered.correct?`<small>Resposta recomendada: ${esc(correctAnswer.label)}</small>`:""}</div>`:""}<div class="practice-actions">${answered?action("practice-next",p.index===count-1?"Ver resultado do treino":"Próxima situação",'class="primary"'):""}${action("practice-back","Voltar ao relatório")}</div></section>`;
 }

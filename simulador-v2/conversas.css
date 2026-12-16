@@ -314,3 +314,5 @@ button.polish-toast.message-banner:hover{background:rgba(255,255,255,.98);border
 @media(max-width:690px){.inbox-tools{padding:8px 12px 5px}.inbox-filter{font-size:.75rem!important;min-height:33px;padding:5px 8px}.inbox-search input{font-size:.9rem}.achievement-grid{gap:6px}.achievement{padding:9px}}
 
 .recorded-voice { display: block; width: min(250px, 100%); max-width: 100%; margin: 6px 0; }
+
+.practice-exchange{display:grid;gap:8px;margin:12px 0}.practice-exchange .bubble{max-width:90%;justify-self:start;margin:0}.practice-exchange .bubble.self{justify-self:end}.practice-exchange p{margin:4px 0 0}.practice-reason{font-size:.875rem}

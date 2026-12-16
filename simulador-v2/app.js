@@ -1269,6 +1269,7 @@ function deliverTimeline() {
 
     if (client.pending && current >= client.pending.at) {
       const pending = client.pending;
+      const firstReplyIndex = client.messages.length;
       client.pending = null;
       if (state.lastDecisionSignal?.clientId === client.id) state.lastDecisionSignal = null;
       if (pending.contentOnly) {
@@ -1288,7 +1289,7 @@ function deliverTimeline() {
           if (!state.contentPilotClientId) state.contentPilotClientId = client.id;
         }
         client.messages.push({ who: "client", text: pending.reply, day: stampDay(pending.at), minute: pending.at % 1440 });
-        pushNotification(client, pending.outcome === "won" ? "Projeto fechado · prepara a primeira entrega" : cancelledProject ? "O cliente cancelou o projeto" : "Negociação terminada", pending.outcome === "won" ? "projects" : null);
+        pushNotification(client, pending.outcome === "won" ? "Projeto fechado · prepare a primeira entrega" : cancelledProject ? "O cliente cancelou o projeto" : "Negociação terminada", pending.outcome === "won" ? "projects" : null);
       } else if (client.trust <= 5 || client.patience <= 5) {
         client.status = "lost";
         client.lossReason = "confidence";
@@ -1318,6 +1319,9 @@ function deliverTimeline() {
         client.unread = true;
         pushNotification(client, `${client.person} respondeu`);
       }
+      const decision = state.decisionHistory?.[pending.reviewIndex];
+      const reply = client.messages[firstReplyIndex];
+      if (decision?.clientId === client.id && reply?.who === "client") decision.clientReply = reply.text;
     }
 
     if (client.status === "active" && client.waitingSince && current - client.waitingSince >= TWO_DAYS) {
@@ -1561,7 +1565,7 @@ function recordDecisionFeedback(client, choices, selectedIndex, context) {
   const bestChoice = choices[bestIndex];
   const skill = Object.entries(bestChoice.skills || {}).sort((a, b) => b[1] - a[1]).find(([, value]) => value > 0)?.[0] || "communication";
   state.decisionHistory = state.decisionHistory || [];
-  state.decisionHistory.push({ day:state.day, clientId:client.id, context, selectedIndex, bestIndex, isBest:selectedIndex === bestIndex, skill });
+  state.decisionHistory.push({ day:state.day, clientId:client.id, context, selectedIndex, bestIndex, isBest:selectedIndex === bestIndex, skill, sentText:choiceMessage(choices[selectedIndex]).text, suggestedText:choiceMessage(bestChoice).text });
   if (selectedIndex === bestIndex) return;
   state.dailyFeedback.push({
     day: state.day,
@@ -1669,7 +1673,7 @@ function sendCommercialProposal(clientId) {
   client.unread = false;
   state.decisions++;
   state.decisionHistory = state.decisionHistory || [];
-  state.decisionHistory.push({ day:state.day, clientId:client.id, context:"Proposta comercial", isBest:canAdvance, skill:"scope", proposalScore:score });
+  state.decisionHistory.push({ day:state.day, clientId:client.id, context:"Proposta comercial", isBest:canAdvance, skill:"scope", proposalScore:score, sentText:summary });
   if (!canAdvance) state.dailyFeedback.push({
     day:state.day, clientId:client.id, context:"Proposta comercial", chosen:summary,
     recommended:memoryConflict ? "Clarificar as condições prometidas anteriormente e confirmar o novo âmbito." : overloadedPromise ? "Ajustar o prazo à carga de trabalho antes de prometer a entrega." : "Equilibrar âmbito, valor, prazo e revisões antes de enviar.",
@@ -1701,6 +1705,7 @@ function sendCommercialProposal(clientId) {
     : canRevise
       ? { at:scheduleAfter(60), reply:revision, detourOnly:true, proposal:true }
       : { at:scheduleAfter(60), reply:refusal, outcome:"not-closed", proposal:true };
+  client.pending.reviewIndex = state.decisionHistory.length - 1;
   addMinutes(60);
   save(); render();
 }
@@ -1740,7 +1745,7 @@ function choose(index, clientId = state.selected) {
     colaborativo:"Ajude-me a perceber o que precisa de nós para conseguir avançar.",
     direto:"O que propõe, concretamente, como próximo passo?"
   }[client.personality] || "Pode tornar a proposta um pouco mais concreta?";
-  client.pending = { at: scheduleAfter(60 + Math.floor(Math.random() * 3) * 30), reply: needsClarification ? `${choice.reply}\n\n${clarification}` : choice.reply, outcome: choice.outcome, detourOnly:needsClarification };
+  client.pending = { at: scheduleAfter(60 + Math.floor(Math.random() * 3) * 30), reply: needsClarification ? `${choice.reply}\n\n${clarification}` : choice.reply, outcome: choice.outcome, detourOnly:needsClarification, reviewIndex:state.decisionHistory.length-1 };
   addMinutes(30);
   save(); render();
 }
@@ -1953,7 +1958,7 @@ function chooseEvent(index, clientId = state.selected) {
   const remembered=experienceEventMemory(client,choice);
   applyChoice(client, choice, true);
   client.waitingSince = null;
-  client.pending = { at: scheduleAfter(60), reply: remembered ? choice.reply+" "+remembered : choice.reply, outcome:relationshipBreakdown ? "lost" : null, eventOnly:!relationshipBreakdown, resumeWaitingSince: active.resumeWaitingSince, lossReason:relationshipBreakdown ? "professional-breakdown" : null, cancelledProject:relationshipBreakdown && cancelledProject };
+  client.pending = { at: scheduleAfter(60), reply: remembered ? choice.reply+" "+remembered : choice.reply, outcome:relationshipBreakdown ? "lost" : null, eventOnly:!relationshipBreakdown, resumeWaitingSince: active.resumeWaitingSince, lossReason:relationshipBreakdown ? "professional-breakdown" : null, cancelledProject:relationshipBreakdown && cancelledProject, reviewIndex:state.decisionHistory.length-1 };
   state.currentEvent = null;
   addMinutes(30);
   save(); render();

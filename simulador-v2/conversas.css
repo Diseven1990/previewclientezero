@@ -316,3 +316,5 @@ button.polish-toast.message-banner:hover{background:rgba(255,255,255,.98);border
 .recorded-voice { display: block; width: min(250px, 100%); max-width: 100%; margin: 6px 0; }
 
 .practice-exchange{display:grid;gap:8px;margin:12px 0}.practice-exchange .bubble{max-width:90%;justify-self:start;margin:0}.practice-exchange .bubble.self{justify-self:end}.practice-exchange p{margin:4px 0 0}.practice-reason{font-size:.875rem}
+
+.practice-decision{padding:14px 16px;border:1px solid var(--line,#dbe4de);border-radius:12px;margin:12px 0;overflow-wrap:anywhere}.practice-decision h3,.practice-decision p{margin:0 0 8px}.practice-decision p:last-child{margin-bottom:0}

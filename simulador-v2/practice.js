@@ -58,6 +58,13 @@ function practiceTarget(){
   : "Treino sugerido com base no resultado da sessão.";
  return {key,label:practiceLabels[key]||practiceLabels.discovery,note};
 }
+function practiceDecisionReview(skill){
+ const decisions=(state.decisionHistory || []).filter(item=>item.skill===skill&&item.isBest===false&&item.sentText);
+ const decision=decisions.findLast(item=>item.clientReply) || decisions.at(-1);
+ const client=decision&&getClient(decision.clientId);
+ if(!client)return "";
+ return `<section class="practice-decision"><h3>Uma decisão para rever</h3><p><strong>${esc(client.company)}</strong> · Dia ${esc(decision.day)}</p><p><strong>Enviou</strong> ${esc(decision.sentText)}</p>${decision.clientReply?`<p><strong>O cliente respondeu</strong> ${esc(decision.clientReply)}</p>`:""}${decision.suggestedText?`<p><strong>Uma alternativa</strong> ${esc(decision.suggestedText)}</p>`:""}</section>`;
+}
 function beginFocusPractice(skill){
  if(!state?.finished)return;
  const key=Object.hasOwn(practiceCases,skill)?skill:practiceTarget().key;
